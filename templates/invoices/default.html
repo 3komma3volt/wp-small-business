@@ -1,0 +1,71 @@
+<!-- Template Name: Standard A4 -->
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<style>
+		@page { size: A4; margin: 12mm; }
+		body{margin:0;padding:0;background:#fff;font-family:Arial,sans-serif;color:#111827;}
+		.page{background:#fff;margin:0;padding:10mm;box-sizing:border-box;}
+		.header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;}
+		.header-main{flex:1 1 auto;min-width:0;}
+		.header-logo{flex:0 0 auto;text-align:right;}
+		.logo{display:block;object-fit:contain;}
+		.muted{color:#6b7280;font-size:12px;}
+		h1{font-size:24px;margin:20px 0 8px;}
+		.meta{margin:0 0 20px;font-size:13px;}
+		.section-title{font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+		table{width:100%;border-collapse:collapse;margin-top:20px;font-size:13px;}
+		th,td{border-bottom:1px solid #e5e7eb;padding:8px 6px;text-align:left;vertical-align:top;}
+		tfoot td{font-weight:700;border-top:2px solid #d1d5db;border-bottom:none;}
+		.footer{margin-top:28px;border-top:1px solid #e5e7eb;padding-top:12px;font-size:12px;color:#374151;}
+	</style>
+</head>
+<body>
+	<div class="page">
+		<div class="header">
+			<div class="header-main">
+				<div style="font-size:20px;font-weight:700;">{{company_name}}</div>
+				<div class="muted" style="margin-top:4px;">{{{company_lines_html}}}</div>
+			</div>
+			<div class="header-logo">
+				{{#has_logo}}<img class="logo" src="{{logo_url}}" alt="Logo" style="max-width:{{logo_width}}px;max-height:{{logo_height}}px;">{{/has_logo}}
+			</div>
+		</div>
+		<h1>{{invoice_label}} {{invoice_number}}</h1>
+		<div class="meta"><strong>{{date_label}}:</strong> {{date}}</div>
+		<div class="section-title">{{bill_to_label}}</div>
+		<div><strong>{{customer_name}}</strong></div>
+		{{{customer_lines_html}}}
+		<p style="margin-top:18px;">{{{header_text_html}}}</p>
+		<table>
+			<thead>
+				<tr>
+					<th>{{item_label}}</th>
+					<th style="text-align:right;">{{qty_label}}</th>
+					<th style="text-align:right;">{{unit_price_label}}</th>
+					<th style="text-align:right;">{{total_label}}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{{#items}}
+				<tr>
+					<td>{{name}}</td>
+					<td style="text-align:right;">{{qty}}</td>
+					<td style="text-align:right;">{{unit_price}}</td>
+					<td style="text-align:right;">{{total}}</td>
+				</tr>
+				{{/items}}
+			</tbody>
+			<tfoot>
+				<tr>
+					<td colspan="3" style="text-align:right;">{{total_label}}</td>
+					<td style="text-align:right;">{{grand_total}}</td>
+				</tr>
+			</tfoot>
+		</table>
+		<div class="footer">{{{footer_text_html}}}</div>
+		<p class="muted" style="margin-top:14px;">{{preview_source_hint}}</p>
+	</div>
+</body>
+</html>

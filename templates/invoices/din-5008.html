@@ -1,0 +1,161 @@
+<!-- Template Name: DIN 5008 Rechnung -->
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<style>
+		@page { size: A4; margin: 12mm; }
+		body {
+			margin: 0;
+			padding: 0;
+			background: #ffffff;
+			font-family: Arial, sans-serif;
+			color: #111827;
+		}
+		.page {
+			position: relative;
+			width: auto;
+			min-height: auto;
+			margin: 0;
+			background: #ffffff;
+			box-sizing: border-box;
+			padding: 8mm 8mm 10mm 13mm;
+		}
+		.sender-line {
+			position: absolute;
+			top: 45mm;
+			left: 25mm;
+			width: 85mm;
+			font-size: 8.5pt;
+			color: #4b5563;
+			border-bottom: 1px solid #9ca3af;
+			padding-bottom: 1mm;
+		}
+		.address-window {
+			position: absolute;
+			top: 50mm;
+			left: 25mm;
+			width: 85mm;
+			height: 45mm;
+			font-size: 11pt;
+			line-height: 1.35;
+		}
+		.info-block {
+			position: absolute;
+			top: 35mm;
+			right: 20mm;
+			width: 70mm;
+			font-size: 10pt;
+		}
+		.logo-wrap {
+			text-align: right;
+			margin-bottom: 6mm;
+		}
+		.logo { object-fit: contain; }
+		.content {
+			margin-top: 105mm;
+		}
+		h1 {
+			margin: 0 0 4mm;
+			font-size: 20pt;
+			font-weight: 700;
+		}
+		.meta {
+			font-size: 10pt;
+			margin-bottom: 8mm;
+		}
+		.text-block {
+			font-size: 10.5pt;
+			line-height: 1.45;
+			margin-bottom: 8mm;
+		}
+		table {
+			width: 100%;
+			border-collapse: collapse;
+			font-size: 10pt;
+			margin-top: 4mm;
+		}
+		th, td {
+			border-bottom: 1px solid #d1d5db;
+			padding: 2.5mm 1.5mm;
+			vertical-align: top;
+			text-align: left;
+		}
+		th.right, td.right { text-align: right; }
+		tfoot td {
+			border-top: 2px solid #6b7280;
+			border-bottom: none;
+			font-weight: 700;
+		}
+		.footer {
+			margin-top: 10mm;
+			padding-top: 4mm;
+			border-top: 1px solid #d1d5db;
+			font-size: 9pt;
+			line-height: 1.35;
+			color: #374151;
+		}
+		.note {
+			margin-top: 4mm;
+			font-size: 8.5pt;
+			color: #6b7280;
+		}
+	</style>
+</head>
+<body>
+	<div class="page">
+		<div class="sender-line">{{company_name}} · {{{company_lines_html}}}</div>
+
+		<div class="address-window">
+			<div><strong>{{customer_name}}</strong></div>
+			{{{customer_lines_html}}}
+		</div>
+
+		<div class="info-block">
+			<div class="logo-wrap">
+				{{#has_logo}}<img class="logo" src="{{logo_url}}" alt="Logo" style="max-width:{{logo_width}}px;max-height:{{logo_height}}px;">{{/has_logo}}
+			</div>
+			<div><strong>{{company_name}}</strong></div>
+			<div>{{{company_lines_html}}}</div>
+			<div style="margin-top: 4mm;"><strong>{{date_label}}:</strong> {{date}}</div>
+		</div>
+
+		<div class="content">
+			<h1>{{invoice_label}} {{invoice_number}}</h1>
+			<div class="meta">{{bill_to_label}}: {{customer_name}}</div>
+
+			<div class="text-block">{{{header_text_html}}}</div>
+
+			<table>
+				<thead>
+					<tr>
+						<th>{{item_label}}</th>
+						<th class="right">{{qty_label}}</th>
+						<th class="right">{{unit_price_label}}</th>
+						<th class="right">{{total_label}}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{{#items}}
+					<tr>
+						<td>{{name}}</td>
+						<td class="right">{{qty}}</td>
+						<td class="right">{{unit_price}}</td>
+						<td class="right">{{total}}</td>
+					</tr>
+					{{/items}}
+				</tbody>
+				<tfoot>
+					<tr>
+						<td colspan="3" class="right">{{total_label}}</td>
+						<td class="right">{{grand_total}}</td>
+					</tr>
+				</tfoot>
+			</table>
+
+			<div class="footer">{{{footer_text_html}}}</div>
+			<div class="note">{{preview_source_hint}}</div>
+		</div>
+	</div>
+</body>
+</html>

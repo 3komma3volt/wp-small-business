@@ -1,0 +1,47 @@
+.wp-small-business-invoice-settings-layout {
+	display: flex;
+	gap: 24px;
+	align-items: flex-start;
+	margin-top: 16px;
+}
+
+.wp-small-business-invoice-settings-form-column,
+.wp-small-business-invoice-settings-preview-column {
+	flex: 1 1 50%;
+	min-width: 0;
+}
+
+.wp-small-business-invoice-settings-preview-column h2 {
+	margin-top: 0;
+}
+
+#wp-small-business-invoice-preview-frame {
+	width: 100%;
+	height: 980px;
+	border: 1px solid #c3c4c7;
+	background: #f6f7f7;
+}
+
+#wp-small-business-template-content {
+	min-height: 420px;
+	font-family: Consolas, Monaco, monospace;
+}
+
+#wp-small-business-numbering-sample {
+	display: inline-block;
+	padding: 6px 10px;
+	background: #f0f6fc;
+	border: 1px solid #c3d4ea;
+	border-radius: 4px;
+	font-size: 13px;
+}
+
+.wp-small-business-refresh-store-field {
+	margin-left: 8px;
+}
+
+@media (max-width: 1200px) {
+	.wp-small-business-invoice-settings-layout {
+		flex-direction: column;
+	}
+}
