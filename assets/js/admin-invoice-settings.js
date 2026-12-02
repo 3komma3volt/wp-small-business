@@ -14,6 +14,27 @@
 		return escapeHtml(value).replace(/\n/g, '<br>');
 	}
 
+	function formatAddressLine(value) {
+		var line = String(value || '').trim();
+		if (!line) {
+			return '';
+		}
+
+		var escaped = escapeHtml(line);
+		escaped = escaped.replace(/^((?:[A-Za-z]{1,3}\s*-\s*)?\d{4,6})\s+(.+)$/u, '$1&nbsp;$2');
+		escaped = escaped.replace(/\s+(\d+\s*[a-zA-Z]?(?:\s*[/-]\s*\d+\s*[a-zA-Z]?)?)(?=,|\s*$)/u, '&nbsp;$1');
+		return escaped;
+	}
+
+	function addressNl2br(value) {
+		return String(value || '')
+			.split(/\r\n|\r|\n/)
+			.map(function (line) {
+				return formatAddressLine(line);
+			})
+			.join('<br>');
+	}
+
 	function resolvePath(data, path) {
 		var current = data;
 		var parts = path.split('.');
@@ -92,7 +113,7 @@
 		var i18n = config.i18n || {};
 		var sourceHint = previewData.source === 'woocommerce' ? i18n.previewSourceOrder : i18n.previewSourceSample;
 		var customerLines = (previewData.customer_lines || []).map(function (line) {
-			return '<div>' + escapeHtml(line) + '</div>';
+			return '<div style="white-space:nowrap;">' + formatAddressLine(line) + '</div>';
 		}).join('');
 
 		return {
@@ -127,6 +148,20 @@
 		frame.srcdoc = renderTemplate(template, context);
 	}
 
+	function fitPreviewFrame(frame) {
+		var previewColumn = frame.closest('.wp-small-business-invoice-settings-preview-column');
+		if (!previewColumn) {
+			return;
+		}
+
+		var availableWidth = previewColumn.clientWidth;
+		var a4WidthPx = (210 / 25.4) * 96;
+		var width = Math.min(availableWidth, a4WidthPx);
+
+		frame.style.width = Math.max(240, width) + 'px';
+		frame.style.height = (Math.max(240, width) * (297 / 210)) + 'px';
+	}
+
 	function formatDate(date, format) {
 		var map = {
 			Y: String(date.getFullYear()),
@@ -147,6 +182,10 @@
 		}
 
 		var sequence = parseInt(sampleElement.getAttribute('data-sequence') || String(config.numberingSequence || 123), 10);
+		var configuredStart = parseInt(getFieldValue(document, '#wp-small-business-counter-start-value', String(sequence)), 10);
+		if (!Number.isNaN(configuredStart) && configuredStart > 0) {
+			sequence = configuredStart;
+		}
 		if (Number.isNaN(sequence) || sequence < 1) {
 			sequence = 123;
 		}
@@ -283,5 +322,19 @@
 		initTemplateSelectorNavigation();
 		renderPreview(frame, config);
 		renderNumberingSample(config);
+		fitPreviewFrame(frame);
+
+		window.addEventListener('resize', function () {
+			fitPreviewFrame(frame);
+		});
+		if (typeof ResizeObserver !== 'undefined') {
+			var previewResizeObserver = new ResizeObserver(function () {
+				fitPreviewFrame(frame);
+			});
+			var previewColumn = frame.closest('.wp-small-business-invoice-settings-preview-column');
+			if (previewColumn) {
+				previewResizeObserver.observe(previewColumn);
+			}
+		}
 	});
 })();

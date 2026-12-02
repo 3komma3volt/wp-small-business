@@ -7,10 +7,11 @@
 		@page { size: A4; margin: 12mm; }
 		body{margin:0;padding:0;background:#fff;font-family:Arial,sans-serif;color:#111827;}
 		.page{background:#fff;margin:0;padding:10mm;box-sizing:border-box;}
-		.header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;}
-		.header-main{flex:1 1 auto;min-width:0;}
-		.header-logo{flex:0 0 auto;text-align:right;}
-		.logo{display:block;object-fit:contain;}
+		.header{width:100%;border-collapse:collapse;table-layout:auto;margin-top:0;}
+		.header-main{width:65%;padding:0 16px 0 0;vertical-align:top;}
+		.header-logo{width:35%;max-width:35%;padding:0 0 0 12px;vertical-align:top;text-align:right;}
+		.header td{border:none;}
+		.logo{display:block;width:auto;height:auto;max-width:100%;max-height:{{logo_height}}px;margin:0 0 0 auto;object-fit:contain;object-position:top right;vertical-align:top;}
 		.muted{color:#6b7280;font-size:12px;}
 		h1{font-size:24px;margin:20px 0 8px;}
 		.meta{margin:0 0 20px;font-size:13px;}
@@ -23,15 +24,17 @@
 </head>
 <body>
 	<div class="page">
-		<div class="header">
-			<div class="header-main">
-				<div style="font-size:20px;font-weight:700;">{{company_name}}</div>
-				<div class="muted" style="margin-top:4px;">{{{company_lines_html}}}</div>
-			</div>
-			<div class="header-logo">
-				{{#has_logo}}<img class="logo" src="{{logo_url}}" alt="Logo" style="max-width:{{logo_width}}px;max-height:{{logo_height}}px;">{{/has_logo}}
-			</div>
-		</div>
+		<table class="header">
+			<tr>
+				<td class="header-main">
+					<div style="font-size:20px;font-weight:700;">{{company_name}}</div>
+					<div class="muted" style="margin-top:4px;">{{{company_lines_html}}}</div>
+				</td>
+				<td class="header-logo">
+					{{#has_logo}}<img class="logo" src="{{logo_url}}" alt="Logo" style="max-width:{{logo_width}}px;max-height:{{logo_height}}px;">{{/has_logo}}
+				</td>
+			</tr>
+		</table>
 		<h1>{{invoice_label}} {{invoice_number}}</h1>
 		<div class="meta"><strong>{{date_label}}:</strong> {{date}}</div>
 		<div class="section-title">{{bill_to_label}}</div>

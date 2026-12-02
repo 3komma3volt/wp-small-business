@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<phpunit bootstrap="bootstrap.php" colors="true">
+	<testsuites>
+		<testsuite name="WP Small Business">
+			<file>test-expenses-store.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

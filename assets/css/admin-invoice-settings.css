@@ -17,14 +17,28 @@
 
 #wp-small-business-invoice-preview-frame {
 	width: 100%;
-	height: 980px;
+	height: auto;
+	aspect-ratio: 210 / 297;
 	border: 1px solid #c3c4c7;
 	background: #f6f7f7;
+	display: block;
+	margin: 0 auto;
 }
 
 #wp-small-business-template-content {
 	min-height: 420px;
 	font-family: Consolas, Monaco, monospace;
+}
+
+.wp-small-business-template-placeholders th,
+.wp-small-business-template-placeholders td {
+
+	line-height: 1;
+}
+
+.wp-small-business-template-placeholders code {
+
+	line-height: 1;
 }
 
 #wp-small-business-numbering-sample {

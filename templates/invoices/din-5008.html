@@ -49,9 +49,17 @@
 		}
 		.logo-wrap {
 			text-align: right;
-			margin-bottom: 6mm;
+			margin: 0 0 6mm;
 		}
-		.logo { object-fit: contain; }
+		.logo {
+			display: block;
+			width: auto;
+			height: auto;
+			margin: 0 0 0 auto;
+			object-fit: contain;
+			object-position: top right;
+			vertical-align: top;
+		}
 		.content {
 			margin-top: 105mm;
 		}

@@ -35,7 +35,13 @@ Es dient als gemeinsame Grundlage für Entwickler und AI-Agenten.
 | FR-007 | Bestätigt | EÜR-Daten sollen für benutzerdefinierte Zeiträume als PDF exportierbar sein. | Zeitraum auswählbar; Export erzeugt PDF. |
 | FR-008 | Bestätigt | Nach Ende eines Testmodus sollen Rechnungen nicht einfach gelöscht, sondern über Storno-Prozess korrigiert werden. | Löschpfad eingeschränkt; Storno-Prozess vorhanden/definiert. |
 | FR-014 | Bestätigt | Im Produktivbetrieb dürfen durch die Stornierungsfunktion keine Lücken im Rechnungsnummernkreis entstehen. | Storno erzeugt nachvollziehbare Korrekturbelege statt Löschung/Nummernsprünge durch Entfernen. |
-| FR-015 | Bestätigt (beauftragt) | Eine wiederverwendbare PDF-Exportfunktion wird bereitgestellt und zunächst aus der Einstellungsseite für den Export der Rechnungsvorschau verwendet. | Export-Endpoint im Backend vorhanden; Einstellungsseite bietet „Vorschau-PDF exportieren“. |
+| FR-015 | Bestätigt (beauftragt) | Eine wiederverwendbare PDF-Exportfunktion wird bereitgestellt und zunächst aus der Einstellungsseite für den Export der Rechnungsvorschau verwendet. Die Rechnungsvorschau passt ihre A4-Seitengröße proportional an die verfügbare Fenster- und Spaltenbreite an und nutzt die verfügbare Breite bis zur realistischen A4-Maximalbreite. Die Dompdf-Einbindung erfolgt ohne feste Abhängigkeit auf ein bestimmtes Fremdplugin. | Export-Endpoint im Backend vorhanden; Einstellungsseite bietet „Vorschau-PDF exportieren“; Vorschau behält das A4-Seitenverhältnis, wirkt nicht gestaucht und erzeugt bei ausreichender Breite keinen unnötigen horizontalen Scrollbalken; Dompdf wird über lokale bzw. verfügbare Autoloader aufgelöst. |
+| FR-016 | Bestätigt (beauftragt) | Im Bereich „Verkäufe & Ausgangsrechnungen“ gibt es eine erste Übersicht mit paginierter Liste von WooCommerce-Bestellungen (standardmäßig 20 pro Seite, per Variable anpassbar), inklusive Datum, Bestellnummer und Betrag. | Übersicht im WP-Admin zeigt Bestellungen mit Pagination; Seitengröße ist standardmäßig 20 und über Variable/Filter anpassbar; Bereich ist als Basis für spätere Buchhaltungsfunktionen gekennzeichnet. |
+| FR-017 | Bestätigt (beauftragt) | Auf WooCommerce-Bestellseiten im Backend wird vor „In den Papierkorb“ bzw. „Endgültig löschen“ eine Sicherheitsabfrage angezeigt (Einzelaktion und Mehrfachaktion, inkl. HPOS-Ansicht). | Lösch-/Papierkorb-Aktion wird erst nach Bestätigung ausgeführt; Abbrechen stoppt die Aktion zuverlässig. |
+| FR-019 | Bestätigt (beauftragt) | Beim Speichern der Einstellungen im Bereich „PDF-Rechnungen“ (Tabs „Einstellungen“ und „Rechnungsnummernkreis“) wird eine WordPress-typische Erfolgsmeldung „Einstellungen gespeichert.“ als Banner oberhalb des Inhalts angezeigt. | Nach erfolgreichem Speichern über options.php erscheint auf den genannten Tabs ein grünes, ausblendbares Admin-Notice-Banner. |
+| FR-020 | Bestätigt (beauftragt) | In Rechnungsadressen bleiben Straße und Hausnummer als zusammengehörige Einheit in Vorschau und PDF erhalten (kein Trennumbruch zwischen Straßenname und Hausnummer). | In allen Rechnungs-Templates wird zwischen Straße und Hausnummer ein nicht umbrechender Abstand genutzt, sodass kein Zeilenumbruch nur vor der Hausnummer entsteht; wenn WooCommerce Hausnummer in `billing_address_2` liefert, wird sie vor der Ausgabe mit `billing_address_1` zusammengeführt. |
+| FR-021 | Bestätigt (beauftragt) | Im Bereich „PDF-Rechnungen“ wird im Template-Editor eine kleine Tabelle mit der Erklärung der wichtigsten Template-Platzhalter angezeigt. | Tabelle ist unterhalb des Template-Inhalts sichtbar und erläutert mindestens: `{{invoice_number}}`, `{{date}}`, `{{customer_name}}`, `{{grand_total}}`, `{{#items}}...{{/items}}`, `{{{company_lines_html}}}`, `{{{header_text_html}}}`, `{{{footer_text_html}}}`. |
+| FR-022 | Bestätigt (beauftragt) | Im Bereich „Kontenverwaltung“ gibt es Tabs „Übersicht“ und „Einstellungen“. Die Übersicht zeigt nur aktive Konten mit Kontonummer, Bezeichnung, Typ, optionalen Steuerkonto-Verknüpfungen und Steuerprozentsätzen. Die Einstellungen erlauben für berechtigte Benutzer das Anlegen, Bearbeiten, Aktivieren/Deaktivieren und Löschen von Konten mit serverseitiger Validierung, Nonce-/Capability-Prüfung und WordPress-typischen Rückmeldungen (Post/Redirect/Get). | Tabelle ist paginiert nutzbar und zeigt bei fehlenden Verknüpfungen einen verständlichen Platzhalter; verknüpfte Konten werden mit Nummer und Bezeichnung angezeigt. Zustandsänderungen erfolgen nicht per reinem GET. Pflicht-/Referenzprüfungen laufen serverseitig (inkl. gültiger 0-%-Werte). Löschen/Deaktivieren wird blockiert, wenn Referenzen bestehen; referenzierende Konten werden benannt. |
 
 ### 3.2 Nicht-funktionale Anforderungen
 
@@ -56,6 +62,7 @@ Es dient als gemeinsame Grundlage für Entwickler und AI-Agenten.
 | DATA-003 | Bestätigt | Anforderungen an Integrität und Nachvollziehbarkeit (Audit-Trail) sind vorzusehen. | Änderungen/Zuordnungen sind historisch nachvollziehbar. |
 | DATA-004 | Bestätigt | Migrationsanforderungen für spätere Funktionsphasen müssen mitgedacht werden. | Erweiterungen können per Migration eingeführt werden. |
 | DATA-005 | Bestätigt | Konkretes finales DB-Schema wird ohne gesonderten Auftrag nicht festgelegt. | Dokument beschreibt Bedarf und offene DB-Entscheidungen statt finaler Struktur. |
+| DATA-006 | Bestätigt (beauftragt) | Für die Kontenverwaltung wird eine eigene persistente Datenhaltung mit stabiler interner Konto-ID, eindeutiger Kontonummer, Aktiv-Status sowie referenziellen Steuerkonto-Verknüpfungen verwendet. Standardkonten werden bei Neuinstallation bzw. Migration idempotent eingespielt, ohne benutzergeänderte Datensätze zu überschreiben. | Migration ist versioniert und mehrfach ausführbar ohne Duplikate oder Datenverlust; fehlende Standardkonten werden ergänzt, bestehende Benutzerdaten bleiben erhalten. |
 
 ### 3.4 Vorschläge / mögliche spätere Erweiterungen (nicht für V1 vorausgesetzt)
 
@@ -77,12 +84,12 @@ Es dient als gemeinsame Grundlage für Entwickler und AI-Agenten.
 
 ### 3.6 Offene Fragen
 
-| ID | Typ | Frage / Klärungsbedarf |
+| ID | Typ | Frage / Klärungsbedarf | 
 |---|---|---|
 | OPEN-004 | Geklärt (Verweis) | Siehe OPEN-001 (aktueller V1-Startumfang). |
-| OPEN-005 | Teilweise offen | Festgelegt: Durch Stornierung dürfen im Produktivbetrieb keine Lücken entstehen. Es gibt nun ein Konfigurations-Tab für Nummernkreisformat mit Datums-/Sequenz-Platzhaltern und Beispielvorschau. Offen bleiben fachliche Regeln zu Präfix-Policies, Jahreswechsel und Wiederanlaufregeln. Orientierung kann am Plugin „PDF Invoices & Packing Slips for WooCommerce“ erfolgen. |
+| OPEN-005 | Teilweise offen | Festgelegt: Durch Stornierung dürfen im Produktivbetrieb keine Lücken entstehen. Es gibt nun ein Konfigurations-Tab für Nummernkreisformat mit Datums-/Sequenz-Platzhaltern und Beispielvorschau. Offen bleiben fachliche Regeln zu Präfix-Policies, Jahreswechsel und Wiederanlaufregeln. |
 | OPEN-006 | Teilweise offen (Recherchebasis vorhanden) | Recherchebasis: E-Rechnung im B2B-Kontext erfordert ein strukturiertes elektronisches Format, das elektronische Verarbeitung ermöglicht (UStG §14). Übergangsregelungen bestehen (UStG §27 Abs. 38). Offen bleibt die projektspezifische Entscheidung zu unterstützten Formaten/Profilen (z. B. XRechnung/ZUGFeRD), zu Validierungsregeln und zur Darstellung „PDF + XML“ für Benutzer. |
-| OPEN-007 | Offen | Welcher Kontenrahmen bzw. welche Auswahlmöglichkeiten sollen unterstützt werden? |
+| OPEN-007 | Teilweise geklärt | Aktuell ist eine Kontenverwaltung mit gelieferten Standardkonten und den darin enthaltenen Kontotypen umgesetzt. Offen bleibt die spätere fachliche Entscheidung, ob zusätzliche Kontenrahmen/Typ-Sets unterstützt werden sollen und wie deren Auswahl/Mapping erfolgen muss. |
 | OPEN-008 | Offen | Welche fachlichen Regeln und Eingabedaten gelten für GWG/Abschreibungen? |
 | OPEN-009 | Offen | Wann endet der Testmodus, und welche Bedingungen steuern den Übergang in den produktiven Modus? |
 | OPEN-010 | Offen | Welche Berechnungsregeln/Inhalte muss der EÜR-PDF-Export konkret enthalten? |
@@ -122,3 +129,80 @@ Aus dieser Recherche werden ohne zusätzlichen Auftrag **keine** finalen Rechtsa
 
 Bei jedem freigegebenen Änderungsauftrag sind betroffene IDs zu aktualisieren, neue Anforderungen mit neuer ID zu ergänzen und erledigte offene Fragen als geklärt zu markieren.
 
+
+---
+
+## 6) Entwicklungs-/Debug-Hinweis (nicht produktiv)
+
+- Für Entwicklungs- und Testumgebungen existiert das Hilfsskript `reset-tests.php` im WordPress-Root.
+- Zweck: Zurücksetzen des Rechnungszähler-Status (`wp_small_business_invoice_counter_state`) sowie Entfernen der zugeordneten Rechnungsnummern-/PDF-Metadaten an WooCommerce-Bestellungen.
+- Das Skript ist **nicht** als reguläre Produktivfunktion vorgesehen und darf bei bereits ausgestellten Rechnungen in produktiven Systemen nicht eingesetzt werden.
+
+## 7) Strukturübersicht: Aufteilung der Admin-Klasse
+
+Zur besseren Wartbarkeit wurde die bisher stark gewachsene Admin-Implementierung in fachliche Teil-Dateien aufgeteilt.
+
+- `includes/class-wp-small-business-admin.php`
+  - zentrale Admin-Klasse, Hook-Registrierung, gemeinsame Einstellungen/Services, Nummernvergabe- und PDF-Kernlogik
+  - bindet die spezialisierten Traits ein
+- `includes/admin/trait-wp-small-business-admin-sales-overview.php`
+  - Darstellung und Ablauf der Seite "Verkäufe & Ausgangsrechnungen"
+  - Pagination/Tabellen-Rendering, Statusmeldungen, chronologische Batch-Vergabe fehlender Rechnungsnummern
+- `includes/admin/trait-wp-small-business-admin-invoice-settings-page.php`
+  - Darstellung der Seite "PDF-Rechnungen" (Tabs: Einstellungen, Templates, Nummernkreis)
+  - Formulare, Felder, Hinweis-/Fehlerausgaben im Settings-Kontext
+
+Ziel der Aufteilung ist ausschließlich die bessere Strukturierung der bestehenden Logik ohne funktionale Erweiterung durch diese Architekturmaßnahme.
+## 8) Nachtrag: FR-018 (beauftragt)
+
+- **FR-018 (Bestätigt, beauftragt):** Auf der Seite „Verkäufe & Ausgangsrechnungen“ gibt es Tabs („Übersicht“, „Einstellungen“). Die Übersicht zeigt zusätzlich den WooCommerce-Bestellstatus. Im Einstellungs-Tab wird eine konfigurierbare Checkbox-Liste der für die Bilanzierung zu berücksichtigenden WooCommerce-Status gespeichert. Rechnungen mit nicht ausgewähltem Status bleiben sichtbar, ihr Betrag wird jedoch in der Tabelle durchgestrichen und mit `*` markiert; unterhalb der Tabelle wird der Stern erläutert.
+
+- **FR-018-Erweiterung (Bestätigt, beauftragt):** Im Einstellungs-Tab kann optional aktiviert werden, dass stornierte Rechnungen (`wc-cancelled`) in der Bilanzierung als 0 € behandelt werden. In diesem Fall zeigt die Übersichtsseite bei der betroffenen Bestellung den originalen Betrag durchgestrichen und daneben `0 €`.
+
+- **FR-018-Erweiterung (Bestätigt, beauftragt):** Im Einstellungs-Tab der Seite „Verkäufe & Ausgangsrechnungen“ gibt es eine Auswahl für das Standardkonto der Einnahmen. Die Auswahl verwendet aktive Konten vom Typ „Einnahmen“ aus der Kontenverwaltung; der Wert wird als Plugin-Einstellung gespeichert.
+- **FR-018-Erweiterung (Bestätigt, beauftragt):** In der Übersicht der Seite „Verkäufe & Ausgangsrechnungen“ ist je Bestellung eine manuelle Zuordnung des Einnahmenkontos möglich. Ohne manuelle Zuordnung wird das konfigurierte Standard-Einnahmenkonto verwendet; die Zuordnung wird pro Bestellung gespeichert.
+
+- **OPEN-017 (Offen):** Fachliche Klärung erforderlich, ob Storno-/Korrekturbelege sowie Sonderfälle (z. B. Teilrückerstattungen) für die Bilanzierungsrelevanz gesonderte Regeln benötigen. Es wird keine Aussage zur steuerlichen Konformität getroffen.
+
+## 9) Nachtrag: FR-022 (beauftragt)
+
+- **FR-022 (Bestätigt, beauftragt):** Neuer Admin-Bereich „Kontenverwaltung“ mit Tabs „Übersicht“ und „Einstellungen“.
+  - **Übersicht:** zeigt ausschließlich aktive Konten in einer paginierten Tabelle mit den Spalten Kontonummer, Bezeichnung, Typ, Vorsteuerkonto, Vorsteuer-Prozentsatz, Umsatzsteuerkonto, Umsatzsteuer-Prozentsatz.
+  - **Einstellungen:** erlaubt Anlegen, Bearbeiten, Aktivieren, Deaktivieren und Löschen von Konten.
+  - **Validierung/Sicherheit:** serverseitige Validierung, Nonce-Schutz, Capability-Prüfung, sichere POST-Verarbeitung, kontextgerechtes Escaping/Sanitization.
+  - **Referenzregeln:** kein Löschen/Deaktivieren bei bestehenden Referenzen; keine Selbstreferenzen; keine Referenzen auf nicht vorhandene oder inaktive Steuerkonten; Referenzkonflikte werden verständlich inkl. referenzierender Konten ausgegeben.
+  - **Steuerprozentsätze:** Prozentwert ist nur bei gesetzter Steuerkonto-Verknüpfung erforderlich; `0` ist ein gültiger Wert.
+
+- **DATA-006 (Bestätigt, beauftragt):** Persistente Konten-Datenhaltung mit interner ID und versionierter, idempotenter Migration/Seeding für Standardkonten.
+
+## 10) Nachtrag: FR-006 (beauftragt)
+
+- **FR-006 (Bestätigt, beauftragt):** Eingangsrechnungen/Ausgaben werden im Backend verwaltet.
+  - Die Verwaltung bietet eine paginierte Liste sowie Formular zum Anlegen und Bearbeiten.
+  - Erfasst werden Belegdatum, aktives Buchungskonto, optionales Vorsteuer-/USt-Konto, externe Lieferantenbeleg-ID, Beschreibung, Betrag, Umsatzsteuerdarstellung und Zahlungsstatus.
+  - Jeder Datensatz erhält dauerhaft eine interne Nummer im Format `EB-000001`; Nummern werden in einer eigenen Counter-Tabelle innerhalb einer Datenbanktransaktion mit Sperre vergeben. Die Nummer wird beim Bearbeiten nie verändert und bereits verwendete Nummern werden nicht wiederverwendet.
+  - Belege können optional als PDF, JPG, PNG oder WebP mit maximal 10 MB hochgeladen werden.
+  - Belege werden außerhalb der WordPress-Mediathek in einem privaten Upload-Unterordner gespeichert und nur über eine nonce- und capabilitygeschützte Admin-Route bereitgestellt.
+  - Abschreibungslogik bleibt ausdrücklich außerhalb dieses Umsetzungsschritts. Das Datenmodell enthält ausschließlich erweiterbare allgemeine Beleg- und Kontierungsdaten; ein späteres Anschaffungs-/Abschreibungsmodell kann über zusätzliche Felder oder Tabellen ergänzt werden.
+
+- **OPEN-011 (Teilweise geklärt):** Für Eingangsrechnungen/Ausgaben verwendet die aktuelle Umsetzung einen geschützten Unterordner unter dem WordPress-Upload-Basisverzeichnis, keine Medienbibliothek und eine Admin-Download-Route. Umfang/Retention und rechtliche Aufbewahrung bleiben fachlich offen. Für den Projektabschluss ist eine zusätzliche Funktion für den Bulk-Download des geschützten Ordners vorgesehen.
+
+## 11) Nachtrag: EÜR-Datenaufbereitung (beauftragt)
+
+- Die Seite „EÜR-Datenaufbereitung“ ist eine read-only Backend-Vorschau für einen frei wählbaren Zeitraum.
+- Sie konsolidiert konfigurationsrelevante WooCommerce-Verkäufe, Eingangsrechnungen/Ausgaben sowie die jeweilige Kontenzuordnung.
+- Verkäufe werden anhand der vorhandenen Status-Einstellungen in „berücksichtigt“ und „nicht berücksichtigt“ getrennt. Die bestehende Storno-/0-€-Option wird angewendet.
+- Eingangsbelege werden nach Belegdatum einbezogen. Für diesen Vorbereitungsschritt werden sowohl bezahlte als auch noch nicht bezahlte Eingangsbelege berücksichtigt; eine spätere Zahlungs-/Cashflow-Regel bleibt offen.
+- Die Vorschau zeigt Netto-, Steuer-/Vorsteuer- und Bruttobeträge sowie Summen nach Einnahmen-/Ausgaben-Konto.
+- Abschreibungen sind in dieser Phase nicht enthalten.
+- Der vollständige PDF-Export und rechtliche/steuerliche EÜR-Finalisierung bleiben für spätere Freigabe offen (siehe OPEN-010 und OPEN-013 bis OPEN-016).
+
+## 12) Nachtrag: FR-007 (beauftragt)
+
+- FR-007: Die EÜR-Datenaufbereitung bietet einen geschützten PDF-Download für einen gültigen benutzerdefinierten Zeitraum.
+- Der Export verwendet die vorhandene Dompdf-/PDF-Pipeline und keine neue Fremdabhängigkeit.
+- Einnahmen werden nur anhand eines verifizierten WooCommerce-Zahlungsdatums (`date_paid`) erfasst. Unbezahlte, fehlgeschlagene oder nicht eindeutig bezahlte Daten werden nicht als Einnahme gezählt und als Datenlücke gekennzeichnet.
+- Teil-/Vollrückerstattungen werden separat nach ihrem Erstattungsdatum abgezogen. Zahlung und Erstattung werden nicht doppelt gezählt.
+- Netto-, Umsatzsteuer-, Vorsteuer- und Bruttobeträge werden getrennt dargestellt, sofern die zugrunde liegenden Daten eine verlässliche Trennung erlauben.
+- Der PDF-Datei ist zu entnehmen, dass es sich um eine interne Auswertung/vorbereitende Darstellung handelt und keine amtliche Anlage EÜR oder steuerrechtlich geprüfte Zuordnung vorliegt.
+- Abschreibungen, amtliche EÜR-Zeilenzuordnungen und Steuerberatung bleiben außerhalb dieses Umsetzungsschritts.
