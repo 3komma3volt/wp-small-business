@@ -46,22 +46,24 @@ trait WP_Small_Business_Admin_Euer_Page_Trait {
 		$data = $service->prepare($start_date, $end_date);
 		?>
 		<div class="wrap">
-			<h1><?php echo esc_html__('EÜR-Datenaufbereitung', 'wp-small-business'); ?></h1>
+			<h1><?php echo esc_html__('Bilanz', 'wp-small-business'); ?></h1>
 			<p><?php echo esc_html__('Read-only-Vorschau für einen benutzerdefinierten Zeitraum. Diese Ansicht ist noch kein rechtsverbindlicher oder abschließender EÜR-Export.', 'wp-small-business'); ?></p>
 
 			<form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>">
-				<input type="hidden" name="page" value="wp-small-business-euer">
+				<input type="hidden" name="page" value="wp-small-business">
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row"><label for="euer-start"><?php echo esc_html__('Von', 'wp-small-business'); ?></label></th>
-						<td><input type="date" id="euer-start" name="euer_start" value="<?php echo esc_attr($start_date); ?>" required></td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="euer-end"><?php echo esc_html__('Bis', 'wp-small-business'); ?></label></th>
-						<td><input type="date" id="euer-end" name="euer_end" value="<?php echo esc_attr($end_date); ?>" required></td>
+						<td colspan="2">
+							<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+								<label for="euer-start"><strong><?php echo esc_html__('Von', 'wp-small-business'); ?></strong></label>
+								<input type="date" id="euer-start" name="euer_start" value="<?php echo esc_attr($start_date); ?>" required>
+								<label for="euer-end"><strong><?php echo esc_html__('Bis', 'wp-small-business'); ?></strong></label>
+								<input type="date" id="euer-end" name="euer_end" value="<?php echo esc_attr($end_date); ?>" required>
+								<?php submit_button(__('Daten aufbereiten', 'wp-small-business'), 'primary', 'submit', false); ?>
+							</div>
+						</td>
 					</tr>
 				</table>
-				<?php submit_button(__('Daten aufbereiten', 'wp-small-business')); ?>
 			</form>
 
 			<?php if (!is_wp_error($data)) : ?>
@@ -156,10 +158,16 @@ trait WP_Small_Business_Admin_Euer_Page_Trait {
 							<tr><td colspan="8"><?php echo esc_html__('Keine Verkäufe im Zeitraum gefunden.', 'wp-small-business'); ?></td></tr>
 						<?php else : ?>
 							<?php foreach ($data['sales']['rows'] as $row) : ?>
+								<?php
+								$status_key   = (string) $row['status'];
+								$status_label = function_exists('wc_get_order_status_name')
+									? wc_get_order_status_name($status_key)
+									: $status_key;
+								?>
 								<tr>
 									<td><?php echo esc_html($row['date']); ?></td>
 									<td><?php echo esc_html($row['number']); ?></td>
-									<td><?php echo esc_html($row['status']); ?></td>
+									<td><?php echo esc_html((string) $status_label); ?></td>
 									<td><?php echo esc_html($row['account_label']); ?></td>
 									<td><?php echo esc_html($this->format_euer_amount($row['net'])); ?></td>
 									<td><?php echo esc_html($this->format_euer_amount($row['vat'])); ?></td>

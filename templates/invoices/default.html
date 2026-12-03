@@ -4,22 +4,24 @@
 <head>
 	<meta charset="utf-8">
 	<style>
-		@page { size: A4; margin: 12mm; }
+		@page { size: A4; margin: 12mm 12mm 25mm 12mm; }
 		body{margin:0;padding:0;background:#fff;font-family:Arial,sans-serif;color:#111827;}
-		.page{background:#fff;margin:0;padding:10mm;box-sizing:border-box;}
+		.page{background:#fff;margin:0;padding:10mm 10mm 0 10mm;box-sizing:border-box;}
 		.header{width:100%;border-collapse:collapse;table-layout:auto;margin-top:0;}
 		.header-main{width:65%;padding:0 16px 0 0;vertical-align:top;}
 		.header-logo{width:35%;max-width:35%;padding:0 0 0 12px;vertical-align:top;text-align:right;}
 		.header td{border:none;}
 		.logo{display:block;width:auto;height:auto;max-width:100%;max-height:{{logo_height}}px;margin:0 0 0 auto;object-fit:contain;object-position:top right;vertical-align:top;}
 		.muted{color:#6b7280;font-size:12px;}
+		.header-text{margin-top:8px;font-size:12px;line-height:1.35;color:#111827;}
 		h1{font-size:24px;margin:20px 0 8px;}
 		.meta{margin:0 0 20px;font-size:13px;}
 		.section-title{font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
 		table{width:100%;border-collapse:collapse;margin-top:20px;font-size:13px;}
 		th,td{border-bottom:1px solid #e5e7eb;padding:8px 6px;text-align:left;vertical-align:top;}
 		tfoot td{font-weight:700;border-top:2px solid #d1d5db;border-bottom:none;}
-		.footer{margin-top:28px;border-top:1px solid #e5e7eb;padding-top:12px;font-size:12px;color:#374151;}
+		.wp-small-business-page-footer{position:fixed;left:0;right:0;top:auto;bottom:-13mm;margin:0;padding:0 12mm;}
+		.footer{margin:0;border-top:1px solid #e5e7eb;padding-top:4mm;font-size:12px;color:#374151;}
 	</style>
 </head>
 <body>
@@ -29,6 +31,7 @@
 				<td class="header-main">
 					<div style="font-size:20px;font-weight:700;">{{company_name}}</div>
 					<div class="muted" style="margin-top:4px;">{{{company_lines_html}}}</div>
+					<div class="header-text">{{{header_text_html}}}</div>
 				</td>
 				<td class="header-logo">
 					{{#has_logo}}<img class="logo" src="{{logo_url}}" alt="Logo" style="max-width:{{logo_width}}px;max-height:{{logo_height}}px;">{{/has_logo}}
@@ -40,7 +43,6 @@
 		<div class="section-title">{{bill_to_label}}</div>
 		<div><strong>{{customer_name}}</strong></div>
 		{{{customer_lines_html}}}
-		<p style="margin-top:18px;">{{{header_text_html}}}</p>
 		<table>
 			<thead>
 				<tr>
@@ -59,6 +61,14 @@
 					<td style="text-align:right;">{{total}}</td>
 				</tr>
 				{{/items}}
+				{{#shipping_total}}
+				<tr>
+					<td>{{shipping_label}}</td>
+					<td style="text-align:right;">—</td>
+					<td style="text-align:right;">—</td>
+					<td style="text-align:right;">{{shipping_total}}</td>
+				</tr>
+				{{/shipping_total}}
 			</tbody>
 			<tfoot>
 				<tr>
@@ -67,8 +77,8 @@
 				</tr>
 			</tfoot>
 		</table>
-		<div class="footer">{{{footer_text_html}}}</div>
 		<p class="muted" style="margin-top:14px;">{{preview_source_hint}}</p>
 	</div>
+	<div class="wp-small-business-page-footer"><div class="footer">{{{footer_text_html}}}</div></div>
 </body>
 </html>

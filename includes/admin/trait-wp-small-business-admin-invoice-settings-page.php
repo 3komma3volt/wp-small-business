@@ -11,13 +11,17 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 	/**
 	 * Renders invoice settings with tabs and live preview.
 	 */
-	public function render_invoice_settings_page() {
+	public function render_invoice_settings_page($embedded = false) {
 		$invoice_settings   = $this->get_invoice_settings();
 		$numbering_settings = $this->get_invoice_numbering_settings();
 		$counter_activated  = $this->is_invoice_counter_activated();
 		$templates          = $this->list_invoice_templates();
-		$tab                = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'settings';
+		$tab_query_key      = $embedded ? 'pdf_tab' : 'tab';
+		$tab                = isset($_GET[$tab_query_key]) ? sanitize_key(wp_unslash($_GET[$tab_query_key])) : 'settings';
 		$selected_template  = isset($_GET['template']) ? sanitize_key(wp_unslash($_GET['template'])) : $invoice_settings['active_template'];
+		$base_args          = $embedded
+			? array('page' => 'wp-small-business-settings', 'settings_tab' => 'pdf')
+			: array('page' => 'wp-small-business-pdf-settings');
 
 		if (!isset($templates[$selected_template])) {
 			$selected_template = $invoice_settings['active_template'];
@@ -36,8 +40,10 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 		);
 
 		?>
-		<div class="wrap">
-			<h1><?php echo esc_html__('PDF-Rechnungen', 'wp-small-business'); ?></h1>
+		<?php if (!$embedded) : ?>
+			<div class="wrap">
+		<?php endif; ?>
+			<h2><?php echo esc_html__('PDF-Rechnung', 'wp-small-business'); ?></h2>
 			<p><?php echo esc_html__('Konfiguration der Rechnungsvorlagen, Nummernkreise und Live-Vorschau.', 'wp-small-business'); ?></p>
 			<?php $this->render_settings_saved_notice($tab); ?>
 			<?php settings_errors($this->invoice_numbering_option_key); ?>
@@ -45,15 +51,15 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 			<?php $this->render_template_tab_notices(); ?>
 
 			<nav class="nav-tab-wrapper">
-				<a href="<?php echo esc_url(add_query_arg(array('page' => 'wp-small-business-pdf-settings', 'tab' => 'settings'), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'settings' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Einstellungen', 'wp-small-business'); ?></a>
-				<a href="<?php echo esc_url(add_query_arg(array('page' => 'wp-small-business-pdf-settings', 'tab' => 'templates'), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'templates' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Templates', 'wp-small-business'); ?></a>
-				<a href="<?php echo esc_url(add_query_arg(array('page' => 'wp-small-business-pdf-settings', 'tab' => 'numbering'), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'numbering' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Rechnungsnummernkreis', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'settings')), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'settings' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Einstellungen', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'templates')), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'templates' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Templates', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'numbering')), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'numbering' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Rechnungsnummernkreis', 'wp-small-business'); ?></a>
 			</nav>
 
 			<div class="wp-small-business-invoice-settings-layout">
 				<div class="wp-small-business-invoice-settings-form-column">
 					<?php if ($tab === 'templates') : ?>
-						<form method="post" action="<?php echo esc_url(add_query_arg(array('page' => 'wp-small-business-pdf-settings', 'tab' => 'templates'), admin_url('admin.php'))); ?>" id="wp-small-business-invoice-template-form">
+						<form method="post" action="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'templates')), admin_url('admin.php'))); ?>" id="wp-small-business-invoice-template-form">
 							<?php wp_nonce_field('wp_small_business_template_action', 'wp_small_business_template_nonce'); ?>
 							<input type="hidden" name="wp_small_business_template_action" value="save_template">
 							<input type="hidden" name="template_id" id="wp-small-business-template-id" value="<?php echo esc_attr($current_editor_template['id']); ?>">
@@ -62,7 +68,7 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 								<tr>
 									<th scope="row"><label for="wp-small-business-template-editor-select"><?php echo esc_html__('Template auswählen', 'wp-small-business'); ?></label></th>
 									<td>
-										<select id="wp-small-business-template-editor-select" data-base-url="<?php echo esc_url(add_query_arg(array('page' => 'wp-small-business-pdf-settings', 'tab' => 'templates'), admin_url('admin.php'))); ?>">
+										<select id="wp-small-business-template-editor-select" data-base-url="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'templates')), admin_url('admin.php'))); ?>">
 											<?php foreach ($templates as $template_id => $template) : ?>
 												<option value="<?php echo esc_attr($template_id); ?>" <?php selected($selected_template, $template_id); ?>><?php echo esc_html($template['name']); ?></option>
 											<?php endforeach; ?>
@@ -175,8 +181,16 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 													<td><?php echo esc_html__('Positionssumme innerhalb der Positionsschleife', 'wp-small-business'); ?></td>
 												</tr>
 												<tr>
+													<td><code>{{shipping_label}}</code></td>
+													<td><?php echo esc_html__('Beschriftung der Versandkostenposition in der Rechnungstabelle.', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
+													<td><code>{{shipping_total}}</code></td>
+													<td><?php echo esc_html__('Versandbetrag; innerhalb von {{#shipping_total}}...{{/shipping_total}} nur bei Versandkosten größer als null ausgegeben.', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
 													<td><code>{{grand_total}}</code></td>
-													<td><?php echo esc_html__('Gesamtsumme der Rechnung', 'wp-small-business'); ?></td>
+													<td><?php echo esc_html__('Gesamtsumme der Rechnung (inklusive Versandkosten)', 'wp-small-business'); ?></td>
 												</tr>
 												<tr>
 													<td><code>{{{footer_text_html}}}</code></td>
@@ -197,7 +211,7 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 
 						<hr>
 
-						<form method="post" action="<?php echo esc_url(add_query_arg(array('page' => 'wp-small-business-pdf-settings', 'tab' => 'templates'), admin_url('admin.php'))); ?>">
+						<form method="post" action="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'templates')), admin_url('admin.php'))); ?>">
 							<?php wp_nonce_field('wp_small_business_template_action', 'wp_small_business_template_nonce'); ?>
 							<input type="hidden" name="wp_small_business_template_action" value="create_template">
 
@@ -310,23 +324,6 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 									</td>
 								</tr>
 								<tr>
-									<th scope="row"><label for="wp-small-business-company-name"><?php echo esc_html__('Firmenname', 'wp-small-business'); ?></label></th>
-									<td>
-										<input name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[company_name]" type="text" id="wp-small-business-company-name" class="regular-text wp-small-business-preview-field" value="<?php echo esc_attr($invoice_settings['company_name']); ?>">
-										<button type="button" class="button wp-small-business-refresh-store-field" data-target="#wp-small-business-company-name" data-source="name"><?php echo esc_html__('Aus WooCommerce laden', 'wp-small-business'); ?></button>
-									</td>
-								</tr>
-								<tr>
-									<th scope="row"><label for="wp-small-business-company-lines"><?php echo esc_html__('Firmenanschrift', 'wp-small-business'); ?></label></th>
-									<td>
-										<textarea name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[company_lines]" id="wp-small-business-company-lines" class="large-text wp-small-business-preview-field" rows="3"><?php echo esc_textarea($invoice_settings['company_lines']); ?></textarea>
-										<p>
-											<button type="button" class="button wp-small-business-refresh-store-field" data-target="#wp-small-business-company-lines" data-source="lines_text"><?php echo esc_html__('Aus WooCommerce laden', 'wp-small-business'); ?></button>
-										</p>
-										<p class="description"><?php echo esc_html__('Quelle: WooCommerce > Einstellungen > Allgemein (Shop-Adresse).', 'wp-small-business'); ?></p>
-									</td>
-								</tr>
-								<tr>
 									<th scope="row"><label for="wp-small-business-logo-url"><?php echo esc_html__('Rechnungslogo', 'wp-small-business'); ?></label></th>
 									<td>
 										<input name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[logo_url]" type="url" id="wp-small-business-logo-url" class="regular-text wp-small-business-preview-field" value="<?php echo esc_attr($invoice_settings['logo_url']); ?>" readonly>
@@ -375,7 +372,9 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 					<iframe id="wp-small-business-invoice-preview-frame" title="<?php echo esc_attr__('PDF-Rechnungsvorschau', 'wp-small-business'); ?>"></iframe>
 				</div>
 			</div>
-		</div>
+		<?php if (!$embedded) : ?>
+			</div>
+		<?php endif; ?>
 		<?php
 	}
 

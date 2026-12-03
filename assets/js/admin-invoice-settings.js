@@ -115,14 +115,16 @@
 		var customerLines = (previewData.customer_lines || []).map(function (line) {
 			return '<div style="white-space:nowrap;">' + formatAddressLine(line) + '</div>';
 		}).join('');
+		var previewLogoPlaceholder = config.previewLogoPlaceholder || '';
+		var effectiveLogoUrl = settings.logo_url || previewLogoPlaceholder;
 
 		return {
 			company_name: settings.company_name || '',
 			company_lines_html: nl2br(settings.company_lines || ''),
-			logo_url: settings.logo_url || '',
+			logo_url: effectiveLogoUrl,
 			logo_width: parseInt(settings.logo_width || '180', 10) || 180,
 			logo_height: parseInt(settings.logo_height || '72', 10) || 72,
-			has_logo: !!settings.logo_url,
+			has_logo: !!effectiveLogoUrl,
 			invoice_label: i18n.invoice || 'Rechnung',
 			date_label: i18n.date || 'Datum',
 			bill_to_label: i18n.billTo || 'Rechnung an',
@@ -130,6 +132,7 @@
 			qty_label: i18n.qty || 'Menge',
 			unit_price_label: i18n.unitPrice || 'Einzelpreis',
 			total_label: i18n.total || 'Gesamt',
+			shipping_label: i18n.shipping || 'Versandkosten',
 			invoice_number: previewData.invoice_number || '',
 			date: previewData.date || '',
 			customer_name: previewData.customer_name || '',
@@ -137,15 +140,76 @@
 			header_text_html: nl2br(settings.header_text || ''),
 			footer_text_html: nl2br(settings.footer_text || ''),
 			items: Array.isArray(previewData.items) ? previewData.items : [],
+			shipping_total: previewData.shipping_total || '',
 			grand_total: previewData.grand_total || '',
 			preview_source_hint: sourceHint || ''
 		};
 	}
 
-	function renderPreview(frame, config) {
-		var template = resolveTemplateContent(config);
-		var context = buildContext(config);
-		frame.srcdoc = renderTemplate(template, context);
+	function buildPreviewRequestPayload(config) {
+		var defaults = config.baseSettings || {};
+		var payload = new URLSearchParams();
+		payload.set('action', (config.previewPdf && config.previewPdf.action) || '');
+		payload.set('wp_small_business_preview_pdf_nonce', (config.previewPdf && config.previewPdf.nonce) || '');
+		payload.set('template_content', resolveTemplateContent(config));
+		payload.set('logo_url', getFieldValue(document, '#wp-small-business-logo-url', defaults.logo_url || ''));
+		payload.set('logo_width', getFieldValue(document, '#wp-small-business-logo-width', defaults.logo_width || '180'));
+		payload.set('logo_height', getFieldValue(document, '#wp-small-business-logo-height', defaults.logo_height || '72'));
+		payload.set('company_name', getFieldValue(document, '#wp-small-business-company-name', defaults.company_name || ''));
+		payload.set('company_lines', getFieldValue(document, '#wp-small-business-company-lines', defaults.company_lines || ''));
+		payload.set('header_text', getFieldValue(document, '#wp-small-business-header-text', defaults.header_text || ''));
+		payload.set('footer_text', getFieldValue(document, '#wp-small-business-footer-text', defaults.footer_text || ''));
+		return payload;
+	}
+
+	function renderPreview(frame, config, state) {
+		if (!config.previewPdf || !config.previewPdf.endpoint || !config.previewPdf.action || !config.previewPdf.nonce) {
+			var template = resolveTemplateContent(config);
+			var context = buildContext(config);
+			frame.srcdoc = renderTemplate(template, context);
+			return;
+		}
+
+		state.requestId += 1;
+		var requestId = state.requestId;
+		var payload = buildPreviewRequestPayload(config);
+		var errorText = (config.i18n && config.i18n.previewPdfError) || 'PDF-Vorschau konnte nicht geladen werden.';
+
+		window.fetch(config.previewPdf.endpoint, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+			body: payload.toString()
+		}).then(function (response) {
+			if (!response.ok) {
+				throw new Error('HTTP ' + response.status);
+			}
+			return response.blob();
+		}).then(function (blob) {
+			if (requestId !== state.requestId) {
+				return;
+			}
+			if (state.objectUrl) {
+				window.URL.revokeObjectURL(state.objectUrl);
+				state.objectUrl = '';
+			}
+			state.objectUrl = window.URL.createObjectURL(blob);
+			frame.removeAttribute('srcdoc');
+			frame.src = state.objectUrl;
+		}).catch(function () {
+			if (requestId !== state.requestId) {
+				return;
+			}
+			frame.srcdoc = '<html><body style="font-family:Arial,sans-serif;padding:16px;"><p>' + escapeHtml(errorText) + '</p></body></html>';
+		});
+	}
+
+	function releasePreviewObjectUrl(state) {
+		if (!state.objectUrl) {
+			return;
+		}
+		window.URL.revokeObjectURL(state.objectUrl);
+		state.objectUrl = '';
 	}
 
 	function fitPreviewFrame(frame) {
@@ -302,14 +366,18 @@
 		}
 
 		var timerId = null;
+		var previewState = {
+			objectUrl: '',
+			requestId: 0
+		};
 		var scheduleRender = function () {
 			if (timerId) {
 				window.clearTimeout(timerId);
 			}
 			timerId = window.setTimeout(function () {
-				renderPreview(frame, config);
+				renderPreview(frame, config, previewState);
 				renderNumberingSample(config);
-			}, 120);
+			}, 320);
 		};
 
 		document.querySelectorAll('.wp-small-business-preview-field').forEach(function (field) {
@@ -320,7 +388,7 @@
 		initLogoMediaPicker(config, scheduleRender);
 		initStoreFieldRefresh(config, scheduleRender);
 		initTemplateSelectorNavigation();
-		renderPreview(frame, config);
+		renderPreview(frame, config, previewState);
 		renderNumberingSample(config);
 		fitPreviewFrame(frame);
 
@@ -336,5 +404,9 @@
 				previewResizeObserver.observe(previewColumn);
 			}
 		}
+
+		window.addEventListener('beforeunload', function () {
+			releasePreviewObjectUrl(previewState);
+		});
 	});
 })();

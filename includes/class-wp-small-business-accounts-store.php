@@ -405,8 +405,62 @@ class WP_Small_Business_Accounts_Store {
 			$account_id
 		);
 		$rows  = $wpdb->get_results($sql, ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$rows  = is_array($rows) ? $rows : array();
 
-		return is_array($rows) ? $rows : array();
+		$expenses_table = $wpdb->prefix . 'wp_small_business_expenses';
+		$allocations_table = $wpdb->prefix . 'wp_small_business_expense_allocations';
+		$expense_references_sql = $wpdb->prepare(
+			"
+			SELECT
+				internal_number AS account_number,
+				description AS account_label,
+				CASE WHEN account_id = %d THEN 1 ELSE 0 END AS uses_booking,
+				CASE WHEN input_vat_account_id = %d THEN 1 ELSE 0 END AS uses_input_vat,
+				CASE WHEN output_vat_account_id = %d THEN 1 ELSE 0 END AS uses_output_vat
+			FROM {$expenses_table}
+			WHERE account_id = %d OR input_vat_account_id = %d OR output_vat_account_id = %d
+			ORDER BY internal_number ASC
+			",
+			$account_id,
+			$account_id,
+			$account_id,
+			$account_id,
+			$account_id,
+			$account_id
+		);
+		$expense_references = $wpdb->get_results($expense_references_sql, ARRAY_A);
+		if (is_array($expense_references)) {
+			$rows = array_merge($rows, $expense_references);
+		}
+
+		$allocation_references_sql = $wpdb->prepare(
+			"
+			SELECT
+				expense.internal_number AS account_number,
+				CONCAT('Aufteilung: ', allocation.description) AS account_label,
+				CASE WHEN allocation.account_id = %d THEN 1 ELSE 0 END AS uses_booking,
+				CASE WHEN allocation.input_vat_account_id = %d THEN 1 ELSE 0 END AS uses_input_vat,
+				CASE WHEN allocation.output_vat_account_id = %d THEN 1 ELSE 0 END AS uses_output_vat
+			FROM {$allocations_table} allocation
+			INNER JOIN {$expenses_table} expense ON expense.id = allocation.expense_id
+			WHERE allocation.account_id = %d
+				OR allocation.input_vat_account_id = %d
+				OR allocation.output_vat_account_id = %d
+			ORDER BY expense.internal_number ASC, allocation.position ASC
+			",
+			$account_id,
+			$account_id,
+			$account_id,
+			$account_id,
+			$account_id,
+			$account_id
+		);
+		$allocation_references = $wpdb->get_results($allocation_references_sql, ARRAY_A);
+		if (is_array($allocation_references)) {
+			$rows = array_merge($rows, $allocation_references);
+		}
+
+		return $rows;
 	}
 
 	/**

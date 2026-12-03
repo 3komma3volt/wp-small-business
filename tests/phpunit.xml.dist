@@ -3,6 +3,8 @@
 	<testsuites>
 		<testsuite name="WP Small Business">
 			<file>test-expenses-store.php</file>
+			<file>test-invoice-layout-normalization.php</file>
+			<file>test-journal-service.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

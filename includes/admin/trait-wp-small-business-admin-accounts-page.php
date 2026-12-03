@@ -17,7 +17,10 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 		}
 
 		$page = isset($_POST['page']) ? sanitize_key(wp_unslash($_POST['page'])) : '';
-		if ($page !== 'wp-small-business-accounts') {
+		$settings_tab = isset($_POST['settings_tab']) ? sanitize_key(wp_unslash($_POST['settings_tab'])) : '';
+		$is_legacy_page = $page === 'wp-small-business-accounts';
+		$is_nested_page = $page === 'wp-small-business-settings' && $settings_tab === 'accounts';
+		if (!$is_legacy_page && !$is_nested_page) {
 			return;
 		}
 
@@ -42,13 +45,14 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 	/**
 	 * Renders accounts page with overview/settings tabs.
 	 */
-	public function render_accounts_page() {
+	public function render_accounts_page($embedded = false) {
 		if (!current_user_can('manage_options')) {
 			wp_die(esc_html__('Keine Berechtigung für diese Seite.', 'wp-small-business'));
 		}
 
 		$allowed_tabs = array('overview', 'settings');
-		$active_tab   = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'overview';
+		$tab_query_key = $embedded ? 'accounts_tab' : 'tab';
+		$active_tab   = isset($_GET[$tab_query_key]) ? sanitize_key(wp_unslash($_GET[$tab_query_key])) : 'overview';
 		if (!in_array($active_tab, $allowed_tabs, true)) {
 			$active_tab = 'overview';
 		}
@@ -57,8 +61,10 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 		$flash = $this->consume_accounts_flash();
 
 		?>
-		<div class="wrap">
-			<h1><?php echo esc_html__('Kontenverwaltung', 'wp-small-business'); ?></h1>
+		<?php if (!$embedded) : ?>
+			<div class="wrap">
+		<?php endif; ?>
+			<h2><?php echo esc_html__('Kontenverwaltung', 'wp-small-business'); ?></h2>
 			<p><?php echo esc_html__('Verwaltung der buchhalterischen Konten inklusive Steuerkonto-Verknüpfungen.', 'wp-small-business'); ?></p>
 
 			<nav class="nav-tab-wrapper">
@@ -73,7 +79,9 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 			<?php else : ?>
 				<?php $this->render_accounts_settings_tab($store, $flash); ?>
 			<?php endif; ?>
-		</div>
+		<?php if (!$embedded) : ?>
+			</div>
+		<?php endif; ?>
 		<?php
 	}
 
@@ -159,11 +167,9 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 				array(
 					'base'      => add_query_arg(
 						array(
-							'page'          => 'wp-small-business-accounts',
-							'tab'           => 'overview',
 							'accounts_page' => '%#%',
 						),
-						admin_url('admin.php')
+						$this->get_accounts_page_url('overview')
 					),
 					'format'    => '',
 					'current'   => $current_page,
@@ -230,10 +236,13 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 			<?php echo esc_html__('Regel für Inaktiv-Status: Ein Konto darf nicht deaktiviert werden, solange es von anderen Konten als Vorsteuer- oder Umsatzsteuerkonto referenziert wird. Entfernen Sie zuerst die Referenzen.', 'wp-small-business'); ?>
 		</p>
 
-		<form method="post" action="<?php echo esc_url(admin_url('admin.php?page=wp-small-business-accounts&tab=settings')); ?>">
+		<form method="post" action="<?php echo esc_url($this->get_accounts_page_url('settings')); ?>">
 			<?php wp_nonce_field('wp_small_business_accounts_save', 'wp_small_business_accounts_nonce'); ?>
-			<input type="hidden" name="page" value="wp-small-business-accounts">
-			<input type="hidden" name="tab" value="settings">
+			<input type="hidden" name="page" value="<?php echo esc_attr($this->get_accounts_action_page_slug()); ?>">
+			<input type="hidden" name="<?php echo esc_attr($this->get_accounts_tab_query_key()); ?>" value="settings">
+			<?php if ($this->is_accounts_nested_context()) : ?>
+				<input type="hidden" name="settings_tab" value="accounts">
+			<?php endif; ?>
 			<input type="hidden" name="wp_small_business_accounts_action" value="save">
 			<input type="hidden" name="account_id" value="<?php echo esc_attr((string) $form_values['account_id']); ?>">
 
@@ -346,11 +355,9 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 						$account_id = (int) $account['id'];
 						$edit_url   = add_query_arg(
 							array(
-								'page'         => 'wp-small-business-accounts',
-								'tab'          => 'settings',
 								'edit_account' => $account_id,
 							),
-							admin_url('admin.php')
+							$this->get_accounts_page_url('settings')
 						);
 						$is_active  = (int) $account['is_active'] === 1;
 						?>
@@ -361,10 +368,13 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 							<td><?php echo esc_html($is_active ? __('Aktiv', 'wp-small-business') : __('Inaktiv', 'wp-small-business')); ?></td>
 							<td>
 								<a class="button button-secondary" href="<?php echo esc_url($edit_url); ?>"><?php echo esc_html__('Bearbeiten', 'wp-small-business'); ?></a>
-								<form method="post" action="<?php echo esc_url(admin_url('admin.php?page=wp-small-business-accounts&tab=settings')); ?>" style="display:inline-block; margin-left:6px;">
+								<form method="post" action="<?php echo esc_url($this->get_accounts_page_url('settings')); ?>" style="display:inline-block; margin-left:6px;">
 									<?php wp_nonce_field('wp_small_business_accounts_toggle_active_' . $account_id, 'wp_small_business_accounts_nonce'); ?>
-									<input type="hidden" name="page" value="wp-small-business-accounts">
-									<input type="hidden" name="tab" value="settings">
+									<input type="hidden" name="page" value="<?php echo esc_attr($this->get_accounts_action_page_slug()); ?>">
+									<input type="hidden" name="<?php echo esc_attr($this->get_accounts_tab_query_key()); ?>" value="settings">
+									<?php if ($this->is_accounts_nested_context()) : ?>
+										<input type="hidden" name="settings_tab" value="accounts">
+									<?php endif; ?>
 									<input type="hidden" name="wp_small_business_accounts_action" value="toggle_active">
 									<input type="hidden" name="account_id" value="<?php echo esc_attr((string) $account_id); ?>">
 									<input type="hidden" name="target_active" value="<?php echo esc_attr($is_active ? '0' : '1'); ?>">
@@ -372,10 +382,13 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 										<?php echo esc_html($is_active ? __('Deaktivieren', 'wp-small-business') : __('Aktivieren', 'wp-small-business')); ?>
 									</button>
 								</form>
-								<form method="post" action="<?php echo esc_url(admin_url('admin.php?page=wp-small-business-accounts&tab=settings')); ?>" style="display:inline-block; margin-left:6px;">
+								<form method="post" action="<?php echo esc_url($this->get_accounts_page_url('settings')); ?>" style="display:inline-block; margin-left:6px;">
 									<?php wp_nonce_field('wp_small_business_accounts_delete_' . $account_id, 'wp_small_business_accounts_nonce'); ?>
-									<input type="hidden" name="page" value="wp-small-business-accounts">
-									<input type="hidden" name="tab" value="settings">
+									<input type="hidden" name="page" value="<?php echo esc_attr($this->get_accounts_action_page_slug()); ?>">
+									<input type="hidden" name="<?php echo esc_attr($this->get_accounts_tab_query_key()); ?>" value="settings">
+									<?php if ($this->is_accounts_nested_context()) : ?>
+										<input type="hidden" name="settings_tab" value="accounts">
+									<?php endif; ?>
 									<input type="hidden" name="wp_small_business_accounts_action" value="delete">
 									<input type="hidden" name="account_id" value="<?php echo esc_attr((string) $account_id); ?>">
 									<button type="submit" class="button button-link-delete" onclick="return confirm('<?php echo esc_js(__('Konto wirklich löschen?', 'wp-small-business')); ?>');">
@@ -394,11 +407,9 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 				array(
 					'base'      => add_query_arg(
 						array(
-							'page'                  => 'wp-small-business-accounts',
-							'tab'                   => 'settings',
 							'settings_accounts_page'=> '%#%',
 						),
-						admin_url('admin.php')
+						$this->get_accounts_page_url('settings')
 					),
 					'format'    => '',
 					'current'   => $list_page,
@@ -797,15 +808,46 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 	 * @return string
 	 */
 	private function get_accounts_page_url($tab = 'overview', $args = array()) {
-		$query_args = array_merge(
-			array(
-				'page' => 'wp-small-business-accounts',
-				'tab'  => $tab,
-			),
-			$args
-		);
+		$query_args = array('page' => 'wp-small-business-accounts', 'tab' => $tab);
+		if ($this->is_accounts_nested_context()) {
+			$query_args = array(
+				'page' => 'wp-small-business-settings',
+				'settings_tab' => 'accounts',
+				'accounts_tab' => $tab,
+			);
+		}
+		$query_args = array_merge($query_args, $args);
 
 		return add_query_arg($query_args, admin_url('admin.php'));
+	}
+
+	/**
+	 * Returns whether accounts screen is rendered inside grouped settings.
+	 *
+	 * @return bool
+	 */
+	private function is_accounts_nested_context() {
+		$page = isset($_REQUEST['page']) ? sanitize_key(wp_unslash($_REQUEST['page'])) : '';
+		$settings_tab = isset($_REQUEST['settings_tab']) ? sanitize_key(wp_unslash($_REQUEST['settings_tab'])) : '';
+		return $page === 'wp-small-business-settings' && $settings_tab === 'accounts';
+	}
+
+	/**
+	 * Returns the active accounts tab query key for current context.
+	 *
+	 * @return string
+	 */
+	private function get_accounts_tab_query_key() {
+		return $this->is_accounts_nested_context() ? 'accounts_tab' : 'tab';
+	}
+
+	/**
+	 * Returns page slug used by account action forms.
+	 *
+	 * @return string
+	 */
+	private function get_accounts_action_page_slug() {
+		return $this->is_accounts_nested_context() ? 'wp-small-business-settings' : 'wp-small-business-accounts';
 	}
 
 	/**
@@ -910,10 +952,14 @@ trait WP_Small_Business_Admin_Accounts_Page_Trait {
 		foreach ($references as $reference) {
 			$number      = isset($reference['account_number']) ? (string) $reference['account_number'] : '';
 			$label       = isset($reference['account_label']) ? (string) $reference['account_label'] : '';
+			$uses_booking = !empty($reference['uses_booking']);
 			$uses_input  = !empty($reference['uses_input_vat']);
 			$uses_output = !empty($reference['uses_output_vat']);
 			$relations   = array();
 
+			if ($uses_booking) {
+				$relations[] = __('Buchungskonto', 'wp-small-business');
+			}
 			if ($uses_input) {
 				$relations[] = __('Vorsteuerkonto', 'wp-small-business');
 			}

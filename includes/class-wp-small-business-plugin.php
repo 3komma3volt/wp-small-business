@@ -7,11 +7,12 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-accounts-store.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-expenses-store.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-journal-service.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-admin.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-template-engine.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-pdf-exporter.php';
-require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-accounts-store.php';
-require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-expenses-store.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-euer-service.php';
 
 class WP_Small_Business_Plugin {

@@ -307,14 +307,28 @@ class WP_Small_Business_Euer_Service {
 
 		$expenses_store = new WP_Small_Business_Expenses_Store();
 		$table = $expenses_store->get_expenses_table_name();
+		$allocations_table = $expenses_store->get_allocations_table_name();
 		$accounts_table = (new WP_Small_Business_Accounts_Store())->get_table_name();
 		$sql = $wpdb->prepare(
 			"
-			SELECT e.*, a.account_number, a.account_label
+			SELECT e.*,
+				a.account_number AS original_account_number,
+				a.account_label AS original_account_label,
+				allocation.id AS allocation_id,
+				allocation.allocation_type,
+				allocation.description AS allocation_description,
+				allocation.account_id AS allocation_account_id,
+				allocation.net_amount AS allocation_net_amount,
+				allocation.vat_amount AS allocation_vat_amount,
+				allocation.gross_amount AS allocation_gross_amount,
+				allocation_account.account_number AS allocation_account_number,
+				allocation_account.account_label AS allocation_account_label
 			FROM {$table} e
 			LEFT JOIN {$accounts_table} a ON a.id = e.account_id
+			LEFT JOIN {$allocations_table} allocation ON allocation.expense_id = e.id
+			LEFT JOIN {$accounts_table} allocation_account ON allocation_account.id = allocation.account_id
 			WHERE e.document_date >= %s AND e.document_date <= %s
-			ORDER BY e.document_date ASC, e.id ASC
+			ORDER BY e.document_date ASC, e.id ASC, allocation.position ASC, allocation.id ASC
 			",
 			$start_date,
 			$end_date
@@ -327,18 +341,31 @@ class WP_Small_Business_Euer_Service {
 		$gross_cents = 0;
 		$groups = array();
 		$result_rows = array();
+		$data_gaps = array();
 
 		foreach ($rows as $row) {
-			$row_net_cents = $this->amount_to_cents($row['net_amount']);
-			$row_vat_cents = $this->amount_to_cents($row['vat_amount']);
-			$row_gross_cents = $this->amount_to_cents($row['gross_amount']);
+			$has_allocation = !empty($row['allocation_id']);
+			$is_depreciation = $has_allocation && (string) $row['allocation_type'] === 'depreciation';
+			if ($is_depreciation) {
+				$data_gaps[] = sprintf(
+					__('Eingangsbeleg %s enthält mindestens einen Abschreibungsfall; Abschreibungsbeträge sind nicht in dieser EÜR-Auswertung enthalten.', 'wp-small-business'),
+					(string) $row['internal_number']
+				);
+				continue;
+			}
+
+			$row_net_cents = $this->amount_to_cents($has_allocation ? $row['allocation_net_amount'] : $row['net_amount']);
+			$row_vat_cents = $this->amount_to_cents($has_allocation ? $row['allocation_vat_amount'] : $row['vat_amount']);
+			$row_gross_cents = $this->amount_to_cents($has_allocation ? $row['allocation_gross_amount'] : $row['gross_amount']);
 			$net_cents += $row_net_cents;
 			$vat_cents += $row_vat_cents;
 			$gross_cents += $row_gross_cents;
 
-			$account_id = (int) $row['account_id'];
+			$account_id = (int) ($has_allocation ? $row['allocation_account_id'] : $row['account_id']);
 			$key = (string) $account_id;
-			$account_label = (string) $row['account_number'] . ' – ' . (string) $row['account_label'];
+			$account_number = $has_allocation ? $row['allocation_account_number'] : $row['original_account_number'];
+			$account_label_text = $has_allocation ? $row['allocation_account_label'] : $row['original_account_label'];
+			$account_label = (string) $account_number . ' – ' . (string) $account_label_text;
 			if (!isset($groups[$key])) {
 				$groups[$key] = array(
 					'account_id' => $account_id,
@@ -357,7 +384,7 @@ class WP_Small_Business_Euer_Service {
 				'internal_number' => (string) $row['internal_number'],
 				'external_number' => (string) $row['supplier_invoice_id'],
 				'date' => (string) $row['document_date'],
-				'description' => (string) $row['description'],
+				'description' => trim((string) $row['description'] . ($has_allocation && (string) $row['allocation_description'] !== '' ? ' – ' . (string) $row['allocation_description'] : '')),
 				'status' => (string) $row['status'],
 				'account_id' => $account_id,
 				'account_label' => $account_label,
@@ -383,6 +410,7 @@ class WP_Small_Business_Euer_Service {
 				'expense_vat' => $this->cents_to_decimal($vat_cents),
 			),
 			'account_groups' => array_values($groups),
+			'data_gaps' => array_values(array_unique($data_gaps)),
 		);
 	}
 

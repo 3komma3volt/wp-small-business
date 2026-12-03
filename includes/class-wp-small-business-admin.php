@@ -12,6 +12,7 @@ require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-busin
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-accounts-page.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-expenses-page.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-euer-page.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-journal-page.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-accounts-store.php';
 
 class WP_Small_Business_Admin {
@@ -20,6 +21,7 @@ class WP_Small_Business_Admin {
 	use WP_Small_Business_Admin_Accounts_Page_Trait;
 	use WP_Small_Business_Admin_Expenses_Page_Trait;
 	use WP_Small_Business_Admin_Euer_Page_Trait;
+	use WP_Small_Business_Admin_Journal_Page_Trait;
 	/**
 	 * Settings option key for invoice configuration.
 	 *
@@ -54,6 +56,13 @@ class WP_Small_Business_Admin {
 	 * @var string
 	 */
 	private $sales_default_income_account_option_key = 'wp_small_business_sales_default_income_account_id';
+
+	/**
+	 * Settings option key for the net GWG threshold.
+	 *
+	 * @var string
+	 */
+	private $gwg_threshold_option_key = 'wp_small_business_gwg_threshold_net';
 
 	/**
 	 * Option key for persisted invoice counter state.
@@ -137,15 +146,6 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
-	 * Placeholder submenu configuration.
-	 *
-	 * @var array<string, string>
-	 */
-	private $placeholder_pages = array(
-		'wp-small-business-accounting'     => 'Kontierung & Abschreibung',
-	);
-
-	/**
 	 * Registers WordPress hooks.
 	 */
 	public function register_hooks() {
@@ -160,8 +160,10 @@ class WP_Small_Business_Admin {
 			add_action('admin_footer', array($this, 'render_order_delete_confirmation_script'));
 		}
 		add_action('admin_post_wp_small_business_export_preview_pdf', array($this, 'handle_export_preview_pdf'));
+		add_action('admin_post_wp_small_business_render_preview_pdf', array($this, 'handle_render_preview_pdf'));
 		add_action('admin_post_wp_small_business_download_order_invoice', array($this, 'handle_download_order_invoice'));
 		add_action('admin_post_wp_small_business_download_expense', array($this, 'handle_expense_download'));
+		add_action('admin_post_wp_small_business_download_expenses_archive', array($this, 'handle_expenses_archive_download'));
 		add_action('admin_post_wp_small_business_export_euer_pdf', array($this, 'handle_export_euer_pdf'));
 		add_action('woocommerce_checkout_order_processed', array($this, 'ensure_invoice_number_for_order_id'));
 	}
@@ -178,24 +180,33 @@ class WP_Small_Business_Admin {
 			__('WP Small Business', 'wp-small-business'),
 			$capability,
 			$menu_slug,
-			array($this, 'render_overview_page'),
+			array($this, 'render_euer_page'),
 			'dashicons-calculator',
 			56
 		);
 
-				add_submenu_page(
+		add_submenu_page(
 			$menu_slug,
-			__('Übersicht', 'wp-small-business'),
-			__('Übersicht', 'wp-small-business'),
+			__('Bilanz', 'wp-small-business'),
+			__('Bilanz', 'wp-small-business'),
 			$capability,
 			$menu_slug,
-			array($this, 'render_overview_page')
+			array($this, 'render_euer_page')
 		);
 
 		add_submenu_page(
 			$menu_slug,
-			__('Verkäufe & Ausgangsrechnungen', 'wp-small-business'),
-			__('Verkäufe & Ausgangsrechnungen', 'wp-small-business'),
+			__('Journal', 'wp-small-business'),
+			__('Journal', 'wp-small-business'),
+			$capability,
+			'wp-small-business-journal',
+			array($this, 'render_journal_page')
+		);
+
+		add_submenu_page(
+			$menu_slug,
+			__('Ausgangsrechnungen', 'wp-small-business'),
+			__('Ausgangsrechnungen', 'wp-small-business'),
 			$capability,
 			'wp-small-business-sales-invoices',
 			array($this, 'render_sales_invoices_page')
@@ -203,49 +214,38 @@ class WP_Small_Business_Admin {
 
 		add_submenu_page(
 			$menu_slug,
-			__('Kontenverwaltung', 'wp-small-business'),
-			__('Kontenverwaltung', 'wp-small-business'),
-			$capability,
-			'wp-small-business-accounts',
-			array($this, 'render_accounts_page')
-		);
-
-		add_submenu_page(
-			$menu_slug,
-			__('Eingangsrechnungen & Ausgaben', 'wp-small-business'),
-			__('Eingangsrechnungen & Ausgaben', 'wp-small-business'),
+			__('Eingangsrechnungen', 'wp-small-business'),
+			__('Eingangsrechnungen', 'wp-small-business'),
 			$capability,
 			'wp-small-business-expenses',
 			array($this, 'render_expenses_page')
 		);
 
-		add_submenu_page(
-			$menu_slug,
-			__('EÜR-Datenaufbereitung', 'wp-small-business'),
-			__('EÜR-Datenaufbereitung', 'wp-small-business'),
-			$capability,
-			'wp-small-business-euer',
-			array($this, 'render_euer_page')
-		);
-
-		foreach ($this->placeholder_pages as $slug => $menu_title) {
-			add_submenu_page(
-				$menu_slug,
-				__($menu_title, 'wp-small-business'),
-				__($menu_title, 'wp-small-business'),
-				$capability,
-				$slug,
-				array($this, 'render_implemented_later_page')
-			);
-		}
-
 		$this->invoice_settings_page_hook = (string) add_submenu_page(
 			$menu_slug,
-			__('PDF-Rechnungen', 'wp-small-business'),
-			__('PDF-Rechnungen', 'wp-small-business'),
+			__('Einstellungen', 'wp-small-business'),
+			__('Einstellungen', 'wp-small-business'),
+			$capability,
+			'wp-small-business-settings',
+			array($this, 'render_settings_page')
+		);
+
+		add_submenu_page(
+			null,
+			__('Legacy PDF-Rechnungen', 'wp-small-business'),
+			__('Legacy PDF-Rechnungen', 'wp-small-business'),
 			$capability,
 			'wp-small-business-pdf-settings',
-			array($this, 'render_invoice_settings_page')
+			array($this, 'render_legacy_pdf_settings_redirect')
+		);
+
+		add_submenu_page(
+			null,
+			__('Legacy Kontenverwaltung', 'wp-small-business'),
+			__('Legacy Kontenverwaltung', 'wp-small-business'),
+			$capability,
+			'wp-small-business-accounts',
+			array($this, 'render_legacy_accounts_redirect')
 		);
 	}
 
@@ -315,6 +315,16 @@ class WP_Small_Business_Admin {
 				'default'           => $this->get_sales_default_income_account_id(),
 			)
 		);
+
+		register_setting(
+			'wp_small_business_depreciation_settings_group',
+			$this->gwg_threshold_option_key,
+			array(
+				'type'              => 'number',
+				'sanitize_callback' => array($this, 'sanitize_gwg_threshold_setting'),
+				'default'           => 800,
+			)
+		);
 	}
 
 	/**
@@ -327,8 +337,12 @@ class WP_Small_Business_Admin {
 
 		$page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
 		$tab  = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : '';
+		$settings_tab = isset($_GET['settings_tab']) ? sanitize_key(wp_unslash($_GET['settings_tab'])) : '';
+		$pdf_tab = isset($_GET['pdf_tab']) ? sanitize_key(wp_unslash($_GET['pdf_tab'])) : '';
 
-		if ($page !== 'wp-small-business-pdf-settings' || $tab !== 'templates') {
+		$is_legacy_pdf_templates = ($page === 'wp-small-business-pdf-settings' && $tab === 'templates');
+		$is_nested_pdf_templates = ($page === 'wp-small-business-settings' && $settings_tab === 'pdf' && $pdf_tab === 'templates');
+		if (!$is_legacy_pdf_templates && !$is_nested_pdf_templates) {
 			return;
 		}
 
@@ -368,9 +382,11 @@ class WP_Small_Business_Admin {
 			wp_die(esc_html__('Kein gültiges Template für den Export gefunden.', 'wp-small-business'));
 		}
 
+		$template['content'] = $this->normalize_invoice_template_markup((string) $template['content']);
 		$template_engine = new WP_Small_Business_Template_Engine();
 		$context         = $this->build_invoice_template_context();
 		$html            = $template_engine->render($template['content'], $context);
+		$html            = $this->normalize_invoice_layout_html($html);
 		$filename        = 'rechnungsvorschau-' . sanitize_file_name($template['id']) . '.pdf';
 
 		$pdf_exporter = new WP_Small_Business_PDF_Exporter();
@@ -378,6 +394,71 @@ class WP_Small_Business_Admin {
 		if (is_wp_error($result)) {
 			wp_die(esc_html($result->get_error_message()));
 		}
+	}
+
+	/**
+	 * Renders current preview as inline PDF for iframe preview.
+	 */
+	public function handle_render_preview_pdf() {
+		if (!current_user_can('manage_options')) {
+			wp_die(esc_html__('Keine Berechtigung für die PDF-Vorschau.', 'wp-small-business'));
+		}
+
+		check_admin_referer('wp_small_business_preview_pdf', 'wp_small_business_preview_pdf_nonce');
+
+		$template_content = isset($_POST['template_content']) ? (string) wp_unslash($_POST['template_content']) : '';
+		$template_content = trim($template_content);
+		if ($template_content === '') {
+			$template = $this->get_active_invoice_template();
+			if (!isset($template['content']) || trim((string) $template['content']) === '') {
+				wp_die(esc_html__('Kein gültiges Template für die Vorschau gefunden.', 'wp-small-business'));
+			}
+			$template_content = (string) $template['content'];
+		}
+
+		$preview_settings = $this->get_invoice_preview_settings();
+		if (isset($_POST['logo_url'])) {
+			$preview_settings['logo_url'] = esc_url_raw((string) wp_unslash($_POST['logo_url']));
+		}
+		if (isset($_POST['logo_width'])) {
+			$preview_settings['logo_width'] = (string) min(max(absint(wp_unslash($_POST['logo_width'])), 40), 800);
+		}
+		if (isset($_POST['logo_height'])) {
+			$preview_settings['logo_height'] = (string) min(max(absint(wp_unslash($_POST['logo_height'])), 20), 400);
+		}
+		if (isset($_POST['company_name'])) {
+			$preview_settings['company_name'] = sanitize_text_field((string) wp_unslash($_POST['company_name']));
+		}
+		if (isset($_POST['company_lines'])) {
+			$preview_settings['company_lines'] = sanitize_textarea_field((string) wp_unslash($_POST['company_lines']));
+		}
+		if (isset($_POST['header_text'])) {
+			$preview_settings['header_text'] = sanitize_textarea_field((string) wp_unslash($_POST['header_text']));
+		}
+		if (isset($_POST['footer_text'])) {
+			$preview_settings['footer_text'] = sanitize_textarea_field((string) wp_unslash($_POST['footer_text']));
+		}
+
+		$template_content = $this->normalize_invoice_template_markup($template_content);
+		$template_engine  = new WP_Small_Business_Template_Engine();
+		$context         = $this->build_invoice_template_context($preview_settings);
+		$html            = $template_engine->render($template_content, $context);
+		$html            = $this->normalize_invoice_layout_html($html);
+
+		$pdf_exporter = new WP_Small_Business_PDF_Exporter();
+		$pdf_content  = $pdf_exporter->render_html($html);
+		if (is_wp_error($pdf_content)) {
+			wp_die(esc_html($pdf_content->get_error_message()));
+		}
+
+		nocache_headers();
+		header('Content-Type: application/pdf');
+		header('Content-Disposition: inline; filename="rechnungsvorschau.pdf"');
+		header('Content-Length: ' . strlen($pdf_content));
+		header('Content-Transfer-Encoding: binary');
+		header('X-Content-Type-Options: nosniff');
+		echo $pdf_content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		exit;
 	}
 
 	/**
@@ -431,21 +512,6 @@ class WP_Small_Business_Admin {
 		}
 
 		$stored_pdf_path = $this->get_stored_invoice_pdf_path($order);
-		if ($stored_pdf_path !== '') {
-			if (!is_readable($stored_pdf_path)) {
-				$this->redirect_sales_overview_with_notice('invoice_file_missing');
-			}
-
-			$pdf_content = file_get_contents($stored_pdf_path);
-			if (!is_string($pdf_content) || $pdf_content === '') {
-				$this->redirect_sales_overview_with_notice('invoice_read_failed');
-			}
-
-			$pdf_exporter = new WP_Small_Business_PDF_Exporter();
-			$pdf_exporter->send_pdf_download($pdf_content, $this->get_invoice_download_filename($order, $invoice_number));
-			return;
-		}
-
 		$pdf_content = $this->create_invoice_pdf_content($order, $invoice_number);
 		if (is_wp_error($pdf_content)) {
 			$this->redirect_sales_overview_with_notice('invoice_create_failed');
@@ -527,8 +593,9 @@ class WP_Small_Business_Admin {
 	 */
 	private function redirect_template_tab_with_notice($notice, $template_id) {
 		$query = array(
-			'page'   => 'wp-small-business-pdf-settings',
-			'tab'    => 'templates',
+			'page'         => 'wp-small-business-settings',
+			'settings_tab' => 'pdf',
+			'pdf_tab'      => 'templates',
 			'notice' => $notice,
 		);
 
@@ -548,22 +615,26 @@ class WP_Small_Business_Admin {
 	 * @return array<string, string>
 	 */
 	public function sanitize_invoice_settings($input) {
+		$current     = $this->get_invoice_settings();
 		$defaults    = $this->get_default_invoice_settings();
 		$template_ids = array_keys($this->list_invoice_templates());
 		$output      = array();
 
-		$output['active_template'] = isset($input['active_template']) ? sanitize_key((string) $input['active_template']) : $defaults['active_template'];
+		$output['active_template'] = isset($input['active_template']) ? sanitize_key((string) $input['active_template']) : $current['active_template'];
 		if (!in_array($output['active_template'], $template_ids, true)) {
-			$output['active_template'] = $defaults['active_template'];
+			$output['active_template'] = in_array($current['active_template'], $template_ids, true) ? $current['active_template'] : $defaults['active_template'];
 		}
 
-		$output['logo_url']    = isset($input['logo_url']) ? esc_url_raw((string) $input['logo_url']) : $defaults['logo_url'];
-		$output['logo_width']  = isset($input['logo_width']) ? (string) min(max(absint($input['logo_width']), 40), 800) : $defaults['logo_width'];
-		$output['logo_height'] = isset($input['logo_height']) ? (string) min(max(absint($input['logo_height']), 20), 400) : $defaults['logo_height'];
-		$output['company_name']  = isset($input['company_name']) ? sanitize_text_field((string) $input['company_name']) : $defaults['company_name'];
-		$output['company_lines'] = isset($input['company_lines']) ? sanitize_textarea_field((string) $input['company_lines']) : $defaults['company_lines'];
-		$output['header_text'] = isset($input['header_text']) ? sanitize_textarea_field((string) $input['header_text']) : $defaults['header_text'];
-		$output['footer_text'] = isset($input['footer_text']) ? sanitize_textarea_field((string) $input['footer_text']) : $defaults['footer_text'];
+		$output['logo_url']    = isset($input['logo_url']) ? esc_url_raw((string) $input['logo_url']) : $current['logo_url'];
+		$output['logo_width']  = isset($input['logo_width']) ? (string) min(max(absint($input['logo_width']), 40), 800) : $current['logo_width'];
+		$output['logo_height'] = isset($input['logo_height']) ? (string) min(max(absint($input['logo_height']), 20), 400) : $current['logo_height'];
+		$output['company_name']  = isset($input['company_name']) ? sanitize_text_field((string) $input['company_name']) : $current['company_name'];
+		$output['company_lines'] = isset($input['company_lines']) ? sanitize_textarea_field((string) $input['company_lines']) : $current['company_lines'];
+		foreach (array('bank_account_name', 'bank_name', 'iban', 'bic', 'account_number', 'sort_code') as $field) {
+			$output[$field] = isset($input[$field]) ? sanitize_text_field((string) $input[$field]) : $current[$field];
+		}
+		$output['header_text'] = isset($input['header_text']) ? sanitize_textarea_field((string) $input['header_text']) : $current['header_text'];
+		$output['footer_text'] = isset($input['footer_text']) ? sanitize_textarea_field((string) $input['footer_text']) : $current['footer_text'];
 
 		return $output;
 	}
@@ -657,6 +728,40 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
+	 * Sanitizes the net GWG threshold.
+	 *
+	 * @param mixed $input Submitted threshold.
+	 *
+	 * @return float
+	 */
+	public function sanitize_gwg_threshold_setting($input): float {
+		$raw = trim((string) $input);
+		$raw = str_replace(',', '.', $raw);
+		if (!is_numeric($raw)) {
+			add_settings_error(
+				$this->gwg_threshold_option_key,
+				'gwg_threshold_invalid',
+				__('Bitte einen gültigen GWG-Wert angeben.', 'wp-small-business'),
+				'error'
+			);
+			return (float) $this->get_gwg_threshold_net();
+		}
+
+		$value = (float) $raw;
+		if ($value < 0) {
+			add_settings_error(
+				$this->gwg_threshold_option_key,
+				'gwg_threshold_negative',
+				__('Die GWG-Grenze darf nicht negativ sein.', 'wp-small-business'),
+				'error'
+			);
+			return (float) $this->get_gwg_threshold_net();
+		}
+
+		return round($value, 2);
+	}
+
+	/**
 	 * Sanitizes the default income account setting for sales accounting.
 	 *
 	 * @param mixed $input Submitted account ID.
@@ -684,6 +789,11 @@ class WP_Small_Business_Admin {
 	 */
 	public function enqueue_admin_assets($hook_suffix) {
 		if ($hook_suffix !== $this->invoice_settings_page_hook) {
+			return;
+		}
+		$page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+		$settings_tab = isset($_GET['settings_tab']) ? sanitize_key(wp_unslash($_GET['settings_tab'])) : 'company';
+		if ($page !== 'wp-small-business-settings' || $settings_tab !== 'pdf') {
 			return;
 		}
 
@@ -726,6 +836,12 @@ class WP_Small_Business_Admin {
 				'previewData'       => $this->get_invoice_preview_data(),
 				'templates'         => $serialized_templates,
 				'activeTemplateId'  => $invoice_settings['active_template'],
+				'previewPdf'        => array(
+					'endpoint' => admin_url('admin-post.php'),
+					'action'   => 'wp_small_business_render_preview_pdf',
+					'nonce'    => wp_create_nonce('wp_small_business_preview_pdf'),
+				),
+				'previewLogoPlaceholder' => $this->get_preview_logo_placeholder_data_uri(),
 				'numbering'         => $numbering_settings,
 				'numberingSequence' => max(1, (int) $numbering_settings['counter_start_value']),
 				'i18n'              => array(
@@ -736,8 +852,10 @@ class WP_Small_Business_Admin {
 					'qty'                 => __('Menge', 'wp-small-business'),
 					'unitPrice'           => __('Einzelpreis', 'wp-small-business'),
 					'total'               => __('Gesamt', 'wp-small-business'),
+										'shipping'            => __('Versandkosten', 'wp-small-business'),
 					'previewSourceOrder'  => __('Vorschau basiert auf letztem WooCommerce-Verkauf.', 'wp-small-business'),
 					'previewSourceSample' => __('Vorschau basiert auf Beispieldaten (kein Verkauf gefunden).', 'wp-small-business'),
+					'previewPdfError'     => __('PDF-Vorschau konnte nicht geladen werden.', 'wp-small-business'),
 					'selectLogo'          => __('Logo auswählen', 'wp-small-business'),
 					'useLogo'             => __('Dieses Logo verwenden', 'wp-small-business'),
 				),
@@ -912,6 +1030,22 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
+	 * Returns the configured net GWG threshold.
+	 *
+	 * @return float
+	 */
+	public function get_gwg_threshold_net(): float {
+		$saved = get_option($this->gwg_threshold_option_key, null);
+		if ($saved === null || $saved === '') {
+			return 800.0;
+		}
+
+		$raw = str_replace(',', '.', (string) $saved);
+		$value = is_numeric($raw) ? (float) $raw : 800.0;
+		return $value >= 0 ? round($value, 2) : 800.0;
+	}
+
+	/**
 	 * Returns whether an account type belongs to income accounts.
 	 *
 	 * @param string $account_type Account type label.
@@ -952,6 +1086,12 @@ class WP_Small_Business_Admin {
 			'logo_height'     => '72',
 			'company_name'    => $store_profile['name'],
 			'company_lines'   => $store_profile['lines_text'],
+			'bank_account_name' => '',
+			'bank_name' => '',
+			'iban' => '',
+			'bic' => '',
+			'account_number' => '',
+			'sort_code' => '',
 			'header_text'     => __('Vielen Dank für Ihren Einkauf!', 'wp-small-business'),
 			'footer_text'     => __('Zahlbar innerhalb von 14 Tagen ohne Abzug.', 'wp-small-business'),
 		);
@@ -1234,6 +1374,7 @@ class WP_Small_Business_Admin {
 					'total'      => '30,00 â‚¬',
 				),
 			),
+			'shipping_total' => '',
 			'grand_total'    => '79,00 â‚¬',
 		);
 
@@ -1312,6 +1453,7 @@ class WP_Small_Business_Admin {
 			'customer_name'  => $customer_name,
 			'customer_lines' => empty($customer_lines) ? $sample['customer_lines'] : array_values($customer_lines),
 			'items'          => $items,
+			'shipping_total' => method_exists($order, 'get_shipping_total') && (float) $order->get_shipping_total() > 0 ? $this->format_price((float) $order->get_shipping_total()) : '',
 			'grand_total'    => $this->format_price(method_exists($order, 'get_total') ? (float) $order->get_total() : 0),
 		);
 	}
@@ -1319,22 +1461,28 @@ class WP_Small_Business_Admin {
 	/**
 	 * Builds template context used by browser preview and PDF export.
 	 *
+	 * @param array<string, string> $settings_overrides Optional unsaved settings overrides.
+	 *
 	 * @return array<string, mixed>
 	 */
-	private function build_invoice_template_context() {
-		$settings    = $this->get_invoice_preview_settings();
+	private function build_invoice_template_context($settings_overrides = array()) {
+		$settings    = wp_parse_args($settings_overrides, $this->get_invoice_preview_settings());
 		$preview     = $this->get_invoice_preview_data();
 		$source_hint = $preview['source'] === 'woocommerce'
 			? __('Vorschau basiert auf letztem WooCommerce-Verkauf.', 'wp-small-business')
 			: __('Vorschau basiert auf Beispieldaten (kein Verkauf gefunden).', 'wp-small-business');
+		$logo_url    = (string) $settings['logo_url'];
+		if ($logo_url === '') {
+			$logo_url = $this->get_preview_logo_placeholder_data_uri();
+		}
 
 		return array(
 			'company_name'       => (string) $settings['company_name'],
 			'company_lines_html' => $this->lines_to_html((string) $settings['company_lines']),
-			'logo_url'           => (string) $settings['logo_url'],
+			'logo_url'           => $logo_url,
 			'logo_width'         => (int) $settings['logo_width'],
 			'logo_height'        => (int) $settings['logo_height'],
-			'has_logo'           => !empty($settings['logo_url']),
+			'has_logo'           => true,
 			'invoice_label'      => __('Rechnung', 'wp-small-business'),
 			'date_label'         => __('Datum', 'wp-small-business'),
 			'bill_to_label'      => __('Rechnung an', 'wp-small-business'),
@@ -1342,6 +1490,7 @@ class WP_Small_Business_Admin {
 			'qty_label'          => __('Menge', 'wp-small-business'),
 			'unit_price_label'   => __('Einzelpreis', 'wp-small-business'),
 			'total_label'        => __('Gesamt', 'wp-small-business'),
+			'shipping_label'      => __('Versandkosten', 'wp-small-business'),
 			'invoice_number'     => (string) $preview['invoice_number'],
 			'date'               => (string) $preview['date'],
 			'customer_name'      => (string) $preview['customer_name'],
@@ -1349,9 +1498,116 @@ class WP_Small_Business_Admin {
 			'header_text_html'   => nl2br(esc_html((string) $settings['header_text'])),
 			'footer_text_html'   => nl2br(esc_html((string) $settings['footer_text'])),
 			'items'              => is_array($preview['items']) ? $preview['items'] : array(),
+			'shipping_total'     => (string) $preview['shipping_total'],
 			'grand_total'        => (string) $preview['grand_total'],
 			'preview_source_hint'=> $source_hint,
 		);
+	}
+
+	/**
+	 * Normalizes invoice HTML so footer is fixed at page bottom across preview/export.
+	 *
+	 * @param string $html Rendered invoice HTML.
+	 *
+	 * @return string
+	 */
+	private function normalize_invoice_layout_html($html) {
+		$html = (string) $html;
+		if ($html === '') {
+			return $html;
+		}
+
+		if (strpos($html, 'wp-small-business-page-footer') === false) {
+			$footer_html = '';
+			if (preg_match('/<div class="footer">[\s\S]*?<\/div>/i', $html, $matches) === 1) {
+				$footer_html = $matches[0];
+				$html        = preg_replace('/<div class="footer">[\s\S]*?<\/div>/i', '', $html, 1);
+			}
+
+			if ($footer_html !== '') {
+				$footer_node = '<div class="wp-small-business-page-footer">' . $footer_html . '</div>';
+				if (strpos($html, '</body>') !== false) {
+					$html = str_replace('</body>', $footer_node . "\n</body>", $html);
+				} else {
+					$html .= $footer_node;
+				}
+			}
+		}
+
+		$has_layout_css = strpos($html, 'wp-small-business-fixed-footer-css') !== false
+			|| strpos($html, '.wp-small-business-page-footer{') !== false
+			|| strpos($html, '.wp-small-business-page-footer {') !== false;
+		if ($has_layout_css) {
+			return $html;
+		}
+
+		$layout_css = '<style id="wp-small-business-fixed-footer-css">@page { size: A4; margin: 12mm 12mm 25mm 12mm; }.wp-small-business-page-footer{position:fixed;left:0;right:0;top:auto;bottom:-13mm;margin:0;padding:0 12mm;}.wp-small-business-page-footer .footer{margin:0 !important;margin-top:0 !important;}</style>';
+		if (strpos($html, '</head>') !== false) {
+			return str_replace('</head>', $layout_css . "\n</head>", $html);
+		}
+
+		return $layout_css . $html;
+	}
+
+	/**
+	 * Returns a lightweight inline SVG placeholder used in invoice preview when no logo is set.
+	 *
+	 * @return string
+	 */
+	private function get_preview_logo_placeholder_data_uri() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120" viewBox="0 0 360 120"><rect width="360" height="120" rx="8" fill="#f3f4f6"/><rect x="14" y="14" width="332" height="92" rx="6" fill="#ffffff" stroke="#d1d5db"/><text x="180" y="66" text-anchor="middle" fill="#6b7280" font-family="Arial,sans-serif" font-size="16">Logo Vorschau</text></svg>';
+
+		return 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($svg);
+	}
+
+	/**
+	 * Normalizes known invoice template variants so header text is placed in header area.
+	 *
+	 * @param string $template_content Template markup before rendering.
+	 *
+	 * @return string
+	 */
+	private function normalize_invoice_template_markup($template_content) {
+		$template_content = (string) $template_content;
+		if ($template_content === '' || strpos($template_content, '{{{header_text_html}}}') === false) {
+			return $template_content;
+		}
+
+		$default_body_header = '<p style="margin-top:18px;">{{{header_text_html}}}</p>';
+		if (strpos($template_content, $default_body_header) !== false) {
+			$template_content = str_replace($default_body_header, '', $template_content);
+			$template_content = str_replace(
+				'<div class="muted" style="margin-top:4px;">{{{company_lines_html}}}</div>',
+				'<div class="muted" style="margin-top:4px;">{{{company_lines_html}}}</div><div class="header-text">{{{header_text_html}}}</div>',
+				$template_content
+			);
+			if (strpos($template_content, '.header-text{') === false && strpos($template_content, '.header-text {') === false) {
+				$template_content = str_replace(
+					'.muted{color:#6b7280;font-size:12px;}',
+					'.muted{color:#6b7280;font-size:12px;}.header-text{margin-top:8px;font-size:12px;line-height:1.35;color:#111827;}',
+					$template_content
+				);
+			}
+		}
+
+		$din_body_header = '<div class="text-block">{{{header_text_html}}}</div>';
+		if (strpos($template_content, $din_body_header) !== false) {
+			$template_content = str_replace($din_body_header, '', $template_content);
+			$template_content = str_replace(
+				'<div style="margin-top: 4mm;"><strong>{{date_label}}:</strong> {{date}}</div>',
+				'<div style="margin-top: 4mm;"><strong>{{date_label}}:</strong> {{date}}</div><div class="header-text">{{{header_text_html}}}</div>',
+				$template_content
+			);
+			if (strpos($template_content, '.header-text{') === false && strpos($template_content, '.header-text {') === false) {
+				$template_content = str_replace(
+					'.meta {',
+					'.header-text { margin-top: 3mm; font-size: 9pt; line-height: 1.35; color: #111827; }' . "\n\t\t.meta {",
+					$template_content
+				);
+			}
+		}
+
+		return $template_content;
 	}
 
 	/**
@@ -1793,8 +2049,10 @@ class WP_Small_Business_Admin {
 			return $context;
 		}
 
+		$template['content'] = $this->normalize_invoice_template_markup((string) $template['content']);
 		$template_engine = new WP_Small_Business_Template_Engine();
 		$html            = $template_engine->render($template['content'], $context);
+		$html            = $this->normalize_invoice_layout_html($html);
 
 		$pdf_exporter = new WP_Small_Business_PDF_Exporter();
 		return $pdf_exporter->render_html($html);
@@ -1902,6 +2160,7 @@ class WP_Small_Business_Admin {
 			'qty_label'           => __('Menge', 'wp-small-business'),
 			'unit_price_label'    => __('Einzelpreis', 'wp-small-business'),
 			'total_label'         => __('Gesamt', 'wp-small-business'),
+			'shipping_label'     => __('Versandkosten', 'wp-small-business'),
 			'invoice_number'      => (string) $invoice_number,
 			'date'                => wp_date(get_option('date_format'), $timestamp),
 			'customer_name'       => $customer_name,
@@ -1909,6 +2168,7 @@ class WP_Small_Business_Admin {
 			'header_text_html'    => nl2br(esc_html((string) $settings['header_text'])),
 			'footer_text_html'    => nl2br(esc_html((string) $settings['footer_text'])),
 			'items'               => $items,
+			'shipping_total'      => method_exists($order, 'get_shipping_total') && (float) $order->get_shipping_total() > 0 ? $this->format_price((float) $order->get_shipping_total()) : '',
 			'grand_total'         => $this->format_price(method_exists($order, 'get_total') ? (float) $order->get_total() : 0),
 			'preview_source_hint' => '',
 		);
@@ -2046,32 +2306,253 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
-	 * Renders plugin overview page.
+	 * Renders grouped settings area with nested tabs.
 	 */
-	public function render_overview_page() {
+	public function render_settings_page() {
+		if (!current_user_can('manage_options')) {
+			wp_die(esc_html__('Keine Berechtigung für diese Seite.', 'wp-small-business'));
+		}
+
+		$allowed_tabs = array('company', 'pdf', 'accounts', 'depreciation');
+		$settings_tab = isset($_GET['settings_tab']) ? sanitize_key(wp_unslash($_GET['settings_tab'])) : 'company';
+		if (!in_array($settings_tab, $allowed_tabs, true)) {
+			$settings_tab = 'company';
+		}
+
 		?>
 		<div class="wrap">
-			<h1><?php echo esc_html__('WP Small Business', 'wp-small-business'); ?></h1>
-			<p><?php echo esc_html__('Grundgerüst aktiviert. Die Menüstruktur für die schrittweise Entwicklung ist angelegt.', 'wp-small-business'); ?></p>
-			<p><?php echo esc_html__('Weitere Funktionen werden gemäß freigegebenen Anforderungen sukzessive umgesetzt.', 'wp-small-business'); ?></p>
+			<h1><?php echo esc_html__('Einstellungen', 'wp-small-business'); ?></h1>
+			<nav class="nav-tab-wrapper">
+				<a href="<?php echo esc_url($this->get_settings_page_url('company')); ?>" class="nav-tab <?php echo $settings_tab === 'company' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Firma', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url($this->get_settings_page_url('pdf')); ?>" class="nav-tab <?php echo $settings_tab === 'pdf' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('PDF-Rechnung', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url($this->get_settings_page_url('accounts')); ?>" class="nav-tab <?php echo $settings_tab === 'accounts' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Kontenverwaltung', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url($this->get_settings_page_url('depreciation')); ?>" class="nav-tab <?php echo $settings_tab === 'depreciation' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Abschreibungen', 'wp-small-business'); ?></a>
+			</nav>
+
+			<?php
+			if ($settings_tab === 'pdf') {
+				$this->render_invoice_settings_page(true);
+			} elseif ($settings_tab === 'accounts') {
+				$this->render_accounts_page(true);
+			} elseif ($settings_tab === 'depreciation') {
+				$this->render_depreciation_settings_page();
+			} else {
+				$this->render_company_settings_page();
+			}
+			?>
 		</div>
 		<?php
 	}
 
 	/**
-	 * Renders placeholder page for features planned in later phases.
+	 * Renders company settings subsection.
 	 */
-	public function render_implemented_later_page() {
-		$page_slug  = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
-		$page_title = isset($this->placeholder_pages[$page_slug]) ? $this->placeholder_pages[$page_slug] : __('Implemented Later', 'wp-small-business');
+	private function render_company_settings_page() {
+		$invoice_settings = $this->get_invoice_settings();
+		$store_profile = $this->get_woocommerce_store_profile();
 
+		$woocommerce_company_name = (string) $store_profile['name'];
+		$woocommerce_company_lines = implode("\n", $store_profile['lines']);
+		$bacs_accounts = get_option('woocommerce_bacs_accounts', array());
+		$woocommerce_bank_data = array();
+		if (is_array($bacs_accounts)) {
+			foreach ($bacs_accounts as $account) {
+				if (!is_array($account)) {
+					continue;
+				}
+				$candidate = array(
+					'bank_account_name' => isset($account['account_name']) ? (string) $account['account_name'] : '',
+					'bank_name' => isset($account['bank_name']) ? (string) $account['bank_name'] : '',
+					'iban' => isset($account['iban']) ? (string) $account['iban'] : '',
+					'bic' => isset($account['bic']) ? (string) $account['bic'] : '',
+					'account_number' => isset($account['account_number']) ? (string) $account['account_number'] : '',
+					'sort_code' => isset($account['sort_code']) ? (string) $account['sort_code'] : '',
+				);
+				if (count(array_filter($candidate, 'strlen')) > 0) {
+					$woocommerce_bank_data = $candidate;
+					break;
+				}
+			}
+		}
 		?>
-		<div class="wrap">
-			<h1><?php echo esc_html($page_title); ?></h1>
-			<p><?php echo esc_html__('Dieser MenÃ¼punkt ist fÃ¼r eine spÃ¤tere Umsetzungsphase vorgesehen.', 'wp-small-business'); ?></p>
-			<p><?php echo esc_html__('Es wurden noch keine fachlichen Funktionen fÃ¼r diesen Bereich freigegeben.', 'wp-small-business'); ?></p>
-			<p><strong><?php echo esc_html__('Status:', 'wp-small-business'); ?></strong> <?php echo esc_html__('Implemented Later', 'wp-small-business'); ?></p>
-		</div>
+		<h2><?php echo esc_html__('Firma', 'wp-small-business'); ?></h2>
+		<p><?php echo esc_html__('Pflege von Firmenname und Anschrift für die Verwendung in PDF-Rechnungen und Auswertungen.', 'wp-small-business'); ?></p>
+		<?php $this->render_settings_saved_notice_for_company(); ?>
+		<form method="post" action="options.php">
+			<?php settings_fields('wp_small_business_invoice_settings_group'); ?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="wp-small-business-company-name"><?php echo esc_html__('Firmenname', 'wp-small-business'); ?></label></th>
+					<td>
+						<input name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[company_name]" type="text" id="wp-small-business-company-name" class="regular-text" value="<?php echo esc_attr($invoice_settings['company_name']); ?>">
+					</td>
+				</tr>
+				<?php foreach (array('bank_account_name' => __('Kontoinhaber', 'wp-small-business'), 'bank_name' => __('Bankname', 'wp-small-business'), 'iban' => 'IBAN', 'bic' => 'BIC', 'account_number' => __('Kontonummer', 'wp-small-business'), 'sort_code' => __('Bankleitzahl / Sort Code', 'wp-small-business')) as $field => $label) : ?>
+				<tr>
+					<th scope="row"><label for="wp-small-business-<?php echo esc_attr($field); ?>"><?php echo esc_html($label); ?></label></th>
+					<td><input name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[<?php echo esc_attr($field); ?>]" type="text" id="wp-small-business-<?php echo esc_attr($field); ?>" class="regular-text" value="<?php echo esc_attr($invoice_settings[$field]); ?>"></td>
+				</tr>
+				<?php endforeach; ?>
+				<tr>
+					<th scope="row"><label for="wp-small-business-company-lines"><?php echo esc_html__('Firmenanschrift', 'wp-small-business'); ?></label></th>
+					<td>
+						<textarea name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[company_lines]" id="wp-small-business-company-lines" class="large-text" rows="3"><?php echo esc_textarea($invoice_settings['company_lines']); ?></textarea>
+												<button
+    type="button"
+    class="button"
+    id="wp-small-business-import-woocommerce-company"
+    data-company-name="<?php echo esc_attr($woocommerce_company_name); ?>"
+    data-company-lines="<?php echo esc_attr($woocommerce_company_lines); ?>"
+>
+    <?php echo esc_html__('Daten aus WooCommerce übernehmen', 'wp-small-business'); ?>
+</button>
+						<p class="description"><?php echo esc_html__('Diese Angaben werden in PDF-Rechnungen und EÜR-PDF-Auswertungen verwendet.', 'wp-small-business'); ?></p>
+						<button type="button" class="button" id="wp-small-business-import-woocommerce-bank" data-bank="<?php echo esc_attr(wp_json_encode($woocommerce_bank_data)); ?>"><?php echo esc_html__('Bankdaten aus WooCommerce übernehmen', 'wp-small-business'); ?></button>
+						<p id="wp-small-business-bank-import-notice" class="description" role="status" aria-live="polite"></p>
+					</td>
+				</tr>
+			</table>
+			<?php submit_button(__('Einstellungen speichern', 'wp-small-business')); ?>
+		</form>
+
+		<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const importButton = document.getElementById('wp-small-business-import-woocommerce-company');
+        const bankImportButton = document.getElementById('wp-small-business-import-woocommerce-bank');
+
+        if (importButton) {
+        importButton.addEventListener('click', function () {
+            const companyNameField = document.getElementById('wp-small-business-company-name');
+            const companyLinesField = document.getElementById('wp-small-business-company-lines');
+
+            if (companyNameField) {
+                companyNameField.value = importButton.dataset.companyName || '';
+            }
+
+            if (companyLinesField) {
+                companyLinesField.value = importButton.dataset.companyLines || '';
+            }
+        });
+        }
+
+        if (bankImportButton) {
+            bankImportButton.addEventListener('click', function () {
+                const bankData = JSON.parse(bankImportButton.dataset.bank || '{}');
+                const notice = document.getElementById('wp-small-business-bank-import-notice');
+                const fields = ['bank_account_name', 'bank_name', 'iban', 'bic', 'account_number', 'sort_code'];
+                let imported = false;
+                fields.forEach(function (field) {
+                    const input = document.getElementById('wp-small-business-' + field);
+                    if (input && bankData[field]) {
+                        input.value = bankData[field];
+                        imported = true;
+                    }
+                });
+                notice.textContent = imported ? '<?php echo esc_js(__('Bankdaten wurden in die Felder übernommen. Speichern Sie die Einstellungen, um sie zu sichern.', 'wp-small-business')); ?>' : '<?php echo esc_js(__('Keine importierbaren Bankdaten in WooCommerce gefunden.', 'wp-small-business')); ?>';
+            });
+        }
+    });
+		</script>
 		<?php
 	}
+
+	/**
+	 * Renders depreciation settings subsection.
+	 */
+	private function render_depreciation_settings_page() {
+		$gwg_threshold = $this->get_gwg_threshold_net();
+		?>
+		<h2><?php echo esc_html__('Abschreibungen', 'wp-small-business'); ?></h2>
+		<p><?php echo esc_html__('Konfiguration der Abschreibungsgrundlagen. Derzeit wird nur die GWG-Grenze gepflegt; Abschreibungslogik wird in einem späteren Schritt ergänzt.', 'wp-small-business'); ?></p>
+		<?php settings_errors($this->gwg_threshold_option_key); ?>
+		<?php
+		if (isset($_GET['settings-updated']) && sanitize_text_field(wp_unslash($_GET['settings-updated'])) === 'true') {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Einstellungen gespeichert.', 'wp-small-business') . '</p></div>';
+		}
+		?>
+		<form method="post" action="options.php">
+			<?php settings_fields('wp_small_business_depreciation_settings_group'); ?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="wp-small-business-gwg-threshold"><?php echo esc_html__('GWG-Grenze (netto)', 'wp-small-business'); ?></label></th>
+					<td>
+						<input
+							type="text"
+							id="wp-small-business-gwg-threshold"
+							name="<?php echo esc_attr($this->gwg_threshold_option_key); ?>"
+							value="<?php echo esc_attr(number_format_i18n($gwg_threshold, 2)); ?>"
+							class="regular-text"
+							inputmode="decimal"
+						>
+						<p class="description"><?php echo esc_html__('Aktuell 2026/Deutschland: 800,00 € netto. Dieser Wert kann angepasst werden, sobald sich die gesetzlichen Rahmenbedingungen ändern.', 'wp-small-business'); ?></p>
+					</td>
+				</tr>
+			</table>
+			<?php submit_button(__('Einstellungen speichern', 'wp-small-business')); ?>
+		</form>
+		<?php
+	}
+
+	/**
+	 * Redirect legacy PDF settings slug to new settings navigation.
+	 */
+	public function render_legacy_pdf_settings_redirect() {
+		$pdf_tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'settings';
+		wp_safe_redirect($this->get_settings_page_url('pdf', array('pdf_tab' => $pdf_tab)));
+		exit;
+	}
+
+	/**
+	 * Redirect legacy accounts slug to new settings navigation.
+	 */
+	public function render_legacy_accounts_redirect() {
+		$accounts_tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'overview';
+		$args = array('accounts_tab' => $accounts_tab);
+		if (isset($_GET['edit_account'])) {
+			$args['edit_account'] = absint(wp_unslash($_GET['edit_account']));
+		}
+		if (isset($_GET['accounts_page'])) {
+			$args['accounts_page'] = absint(wp_unslash($_GET['accounts_page']));
+		}
+		if (isset($_GET['settings_accounts_page'])) {
+			$args['settings_accounts_page'] = absint(wp_unslash($_GET['settings_accounts_page']));
+		}
+		wp_safe_redirect($this->get_settings_page_url('accounts', $args));
+		exit;
+	}
+
+	/**
+	 * Builds URL for grouped settings page.
+	 *
+	 * @param string              $settings_tab Settings tab key.
+	 * @param array<string,mixed> $args Additional args.
+	 *
+	 * @return string
+	 */
+	private function get_settings_page_url($settings_tab = 'company', $args = array()) {
+		$query_args = array_merge(
+			array(
+				'page' => 'wp-small-business-settings',
+				'settings_tab' => $settings_tab,
+			),
+			$args
+		);
+
+		return add_query_arg($query_args, admin_url('admin.php'));
+	}
+
+	/**
+	 * Renders saved notice for company settings.
+	 */
+	private function render_settings_saved_notice_for_company() {
+		if (!isset($_GET['settings-updated'])) {
+			return;
+		}
+		$settings_updated = sanitize_text_field(wp_unslash($_GET['settings-updated']));
+		if ($settings_updated !== '1' && strtolower($settings_updated) !== 'true') {
+			return;
+		}
+		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Einstellungen gespeichert.', 'wp-small-business') . '</p></div>';
+	}
+
 }

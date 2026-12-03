@@ -262,7 +262,7 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 
 		?>
 		<div class="wrap">
-			<h1><?php echo esc_html__('Verkäufe & Ausgangsrechnungen', 'wp-small-business'); ?></h1>
+			<h1><?php echo esc_html__('Ausgangsrechnungen', 'wp-small-business'); ?></h1>
 			<p><?php echo esc_html__('Übersicht über WooCommerce-Bestellungen als Basis für die spätere Buchhaltungsfunktion.', 'wp-small-business'); ?></p>
 
 			<nav class="nav-tab-wrapper">
@@ -470,8 +470,9 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 							$order_total  = method_exists($order, 'get_formatted_order_total')
 								? $order->get_formatted_order_total()
 								: (function_exists('wc_price') ? wc_price((float) $order->get_total()) : number_format_i18n((float) $order->get_total(), 2));
-							$order_status  = method_exists($order, 'get_status') ? (string) $order->get_status() : '';
-							$status_label  = function_exists('wc_get_order_status_name') ? wc_get_order_status_name($order_status) : $order_status;
+							$order_status = method_exists($order, 'get_status') ? (string) $order->get_status() : '';
+							$status_key   = $order_status !== '' && strpos($order_status, 'wc-') !== 0 ? 'wc-' . $order_status : $order_status;
+							$status_label = function_exists('wc_get_order_status_name') ? wc_get_order_status_name($status_key) : $order_status;
 							$invoice_data  = $this->get_invoice_status_for_order($order);
 							$is_relevant   = $this->is_order_accounting_relevant($order);
 							$show_zero     = $this->should_cancelled_invoices_be_zero() && $this->is_order_cancelled($order);
@@ -501,7 +502,15 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 									);
 									?>
 								</td>
-								<td><?php echo esc_html($order_number); ?></td>
+								<td>
+								    <?php if (method_exists($order, 'get_edit_order_url')) : ?>
+								        <a href="<?php echo esc_url($order->get_edit_order_url()); ?>">
+								            <?php echo esc_html($order_number); ?>
+								        </a>
+								    <?php else : ?>
+								        <?php echo esc_html($order_number); ?>
+								    <?php endif; ?>
+								</td>
 								<td><?php echo esc_html((string) $status_label); ?></td>
 								<td>
 									<?php if ($show_zero) : ?>
