@@ -27,7 +27,7 @@ Es dient als gemeinsame Grundlage für Entwickler und AI-Agenten.
 | ID | Typ | Beschreibung | Akzeptanz-/Prüfhinweis |
 |---|---|---|---|
 | FR-001 | Bestätigt | Das Plugin ist primär als WordPress-Backend-Anwendung vorgesehen. | Funktionen sind im WP-Admin nutzbar; keine separate Frontend-App erforderlich. |
-| FR-002 | Bestätigt | Es gibt eine eigene Backend-Seite mit sinnvoll gegliederten Untermenüs für Bedienung und Einrichtung. „Bilanz“ ist der erste Menüpunkt und wird standardmäßig beim Klick auf den Pluginnamen geöffnet. Veraltete Platzhalter für „Übersicht“ und „Kontierung & Abschreibung“ werden nicht angezeigt. | Navigationsstruktur im WP-Admin vorhanden und nutzbar; Klick auf „WP Small Business“ öffnet „Bilanz“. |
+| FR-002 | Bestätigt | Es gibt eine eigene Backend-Seite mit sinnvoll gegliederten Untermenüs für Bedienung und Einrichtung. „Journal“ ist der erste Menüpunkt und wird standardmäßig beim Klick auf den Pluginnamen geöffnet. „EÜR-Export“ ist als eigener Menüpunkt verfügbar. Veraltete Platzhalter für „Übersicht“ und „Kontierung & Abschreibung“ werden nicht angezeigt. | Navigationsstruktur im WP-Admin vorhanden und nutzbar; Klick auf „WP Small Business“ öffnet „Journal“, während die EÜR-Datenaufbereitung und der PDF-Download über „EÜR-Export“ erreichbar sind. |
 | FR-003 | Bestätigt | WooCommerce-Verkäufe sollen für Buchhaltungszwecke berücksichtigt werden. | Verkäufe können für buchhalterische Verarbeitung referenziert werden. |
 | FR-004 | Bestätigt | Aus WooCommerce-Verkäufen sollen Ausgangsrechnungen erzeugt und der EÜR zugeordnet werden können. | Zuordnung Rechnung ↔ Verkauf ↔ EÜR ist nachvollziehbar. |
 | FR-005 | Bestätigt | Rechnungs-PDFs sollen nach Kauf an Kunden versendet werden können. | Versandoption verfügbar; Versandereignis protokollierbar. |
@@ -77,7 +77,7 @@ Es dient als gemeinsame Grundlage für Entwickler und AI-Agenten.
 | FR-023 | Bestätigt (beauftragt) | Eingangsbelege bleiben der zentrale Datensatz der Originalrechnung und behalten ihre unveränderliche interne `EB-...`-Nummer. | Aufteilungs-/Abschreibungsdaten ergänzen den Originalbeleg; sie verändern den bestehenden Nummernkreis nicht. |
 | FR-024 | Bestätigt (beauftragt) | Ein Eingangsbeleg kann in mehrere buchhalterische Anteile aufgeteilt werden (z. B. Sofortaufwand und Abschreibungsanteile). | Netto- und Steueranteile werden getrennt abgeglichen; eine Restcent-Differenz wird dem letzten Anteil zugewiesen. Aufgeteilte Belege werden nicht zusätzlich als ungeteilter Gesamtbetrag ausgewertet. |
 | FR-025 | Bestätigt (beauftragt) | Abschreibungsfälle werden mit dem Quellbeleg und genau einem Aufteilungsanteil verknüpft und erhalten keine eigene Eingangsbelegnummer. | Originalbeleg, Anteil und `EB-...`-Nummer bleiben durchgängig nachvollziehbar. |
-| FR-026 | Bestätigt (beauftragt) | Nutzungsdauer und Abschreibungsbeginn werden je Abschreibungsfall erfasst. Der manuell festgelegte abschreibungsfähige Anteil der Anschaffungs-/Herstellungskosten wird linear über die Nutzungsmonate verteilt; die Restcent-Differenz wird dem letzten Monat zugewiesen. Eine Backend-Abschreibungsübersicht zeigt je Fall Quellbeleg, Konto, Basisbetrag, Nutzungsdauer, Zeitraum und aufklappbaren Monatsplan. | Keine feste AfA-Liste und keine automatische Bestimmung des abschreibungsfähigen Betrags; automatische Vorbelegung und Quelldatum des Abschreibungsbeginns bleiben bis Produktentscheidung offen. Sonderabschreibungen und eine Übernahme in EÜR/PDF werden nicht berechnet. |
+| FR-026 | Bestätigt (beauftragt) | Nutzungsdauer und Abschreibungsbeginn werden je Abschreibungsfall erfasst. Der manuell festgelegte abschreibungsfähige Anteil der Anschaffungs-/Herstellungskosten wird linear über die Nutzungsmonate verteilt; die Restcent-Differenz wird dem letzten Monat zugewiesen. Eine Backend-Abschreibungsübersicht zeigt je Fall Quellbeleg, Konto, Basisbetrag, Nutzungsdauer, Zeitraum und aufklappbaren Monatsplan. | Keine feste AfA-Liste und keine automatische Bestimmung des abschreibungsfähigen Betrags; automatische Vorbelegung und Quelldatum des Abschreibungsbeginns bleiben bis Produktentscheidung offen. Sonderabschreibungen werden nicht berechnet. Die gespeicherten Monatsplanbeträge werden nach der bestätigten Zeitraumregel in EÜR-Datenaufbereitung und PDF übernommen, ohne erneute AfA-Berechnung. |
 | FR-027 | Bestätigt (beauftragt) | Eingangsrechnungen/Ausgaben können im Bearbeitungsmodus über einen roten Storno-Button am unteren Formularrand storniert werden und bleiben anschließend in der Übersicht erhalten. Eine Sicherheitsabfrage bestätigt die Aktion. Storno ist vom Zahlungsstatus getrennt; stornierte Belege sind gegen erneutes Speichern gesperrt. | Das Storno-Merkmal wird nach Bestätigung noncegeschützt persistent gespeichert und in der Liste sichtbar dargestellt; die Sperre gilt in Oberfläche und Datenhaltung; der „Neueingabe“-Button ist nicht vorhanden; der Ausschluss stornierter Beträge aus der Bilanzierung wird in einem späteren Schritt umgesetzt. |
 | FR-030 | Bestätigt (beauftragt) | Ein eigener read-only Journal-Bereich listet Verkäufe, Rückerstattungen, Eingangsbelege/Ausgaben und monatliche Abschreibungszeilen chronologisch mit Filter/Suche, Summenübersicht und Drill-down auf Belege/Details. | Filter nach Zeitraum/Konto/Art/Status funktionieren konsistent; Summen entsprechen exakt den gefilterten Einträgen. Aufgeteilte Belege werden je Anteil dargestellt. Abschreibungsanteile erscheinen ausschließlich als monatliche AfA-Zeilen, nicht zusätzlich als Quellbetrag. |
 
@@ -120,7 +120,7 @@ Es dient als gemeinsame Grundlage für Entwickler und AI-Agenten.
 | OPEN-019 | Geklärt | Jeder Aufteilungsanteil benötigt ein aktives Buchungskonto; Vorsteuer-/USt-Konten bleiben optional und werden wie beim bisherigen Eingangsbeleg validiert. |
 | OPEN-020 | Geklärt | Bei Betrags- oder Monatsaufteilung wird die Restcent-Differenz dem letzten Anteil bzw. letzten Nutzungsmonat zugewiesen. |
 | OPEN-021 | Geklärt | Nach erstmaligem Speichern einer Aufteilung sind Belegsumme, Kontierung des Gesamtbelegs sowie Anteile/Abschreibungsfälle für diesen Beleg nicht mehr änderbar oder löschbar. Erlaubte Metadaten-/Belegdatei-Pflege darf die Nummer und historische Zuordnung nicht verändern. |
-| OPEN-022 | Geklärt | Bei aufgeteilten Belegen werden in der bisherigen EÜR-Auswertung ausschließlich Sofortaufwand-Anteile einmalig nach deren Kontierung berücksichtigt; Abschreibungsfälle und ihre Monatsbeträge bleiben vollständig ausgeschlossen, bis dies separat bestätigt und beauftragt wird. |
+| OPEN-022 | Geklärt und beauftragt | In der EÜR-Auswertung wird bei aufgeteilten Belegen jeder Sofortaufwand-Anteil einmalig nach Belegdatum und Kontierung berücksichtigt. Abschreibungsfälle werden separat als Betriebsausgabe/AfA ausgewiesen: ausschließlich gespeicherte Monatsplanbeträge, deren Abschreibungsmonat den gewählten Zeitraum berührt. Angebrochene Monate werden nicht anteilig berechnet; der Restcent bleibt dem letzten Planmonat zugeordnet. Der Abschreibungsanteil darf weder als Sofortaufwand noch als voller Originalbeleg zusätzlich eingehen. |
 | OPEN-023 | Geklärt (Scope) | Für FR-023 bis FR-026 wurde ein gesonderter Umsetzungsauftrag erteilt; die Erweiterung ist nicht rückwirkend Teil früherer Aufträge. |
 | OPEN-024 | Nicht vorgesehen / ignorieren | Die Feld-/Zeilenzuordnungen und Prüfregeln für einen USt-VA-Arbeitsbericht werden aktuell nicht entschieden oder umgesetzt. |
 | OPEN-025 | Offen | Welche verbindlichen fachlichen Regeln und Ausweislogiken gelten für das Anlagenverzeichnis je Steuerjahr? |
@@ -190,6 +190,7 @@ Ziel der Aufteilung ist ausschließlich die bessere Strukturierung der bestehend
 
 - **FR-018-Erweiterung (Bestätigt, beauftragt):** Im Einstellungs-Tab der Seite „Verkäufe & Ausgangsrechnungen“ gibt es eine Auswahl für das Standardkonto der Einnahmen. Die Auswahl verwendet aktive Konten vom Typ „Einnahmen“ aus der Kontenverwaltung; der Wert wird als Plugin-Einstellung gespeichert.
 - **FR-018-Erweiterung (Bestätigt, beauftragt):** In der Übersicht der Seite „Verkäufe & Ausgangsrechnungen“ ist je Bestellung eine manuelle Zuordnung des Einnahmenkontos möglich. Ohne manuelle Zuordnung wird das konfigurierte Standard-Einnahmenkonto verwendet; die Zuordnung wird pro Bestellung gespeichert.
+- **FR-018-Datenfluss:** Ausgangsrechnung, Journal und EÜR verwenden denselben Resolver für das Einnahmenkonto. Das bei Rechnungserstellung wirksame Standardkonto wird als Bestellmetadatum gespeichert. Bestehende Rechnungen ohne oder mit ungültigem Konto-Metadatum verwenden den validierten Standardkonto-Fallback; bestehende gültige manuelle Zuordnungen bleiben erhalten.
 
 - Hinweis: OPEN-017 ist zentral in Abschnitt 3.6 geführt.
 
@@ -227,9 +228,10 @@ Ziel der Aufteilung ist ausschließlich die bessere Strukturierung der bestehend
 - Eingangsbelege werden nach Belegdatum einbezogen. Für diesen Vorbereitungsschritt werden sowohl bezahlte als auch noch nicht bezahlte Eingangsbelege berücksichtigt; eine spätere Zahlungs-/Cashflow-Regel bleibt offen.
 - Die Vorschau zeigt Netto-, Steuer-/Vorsteuer- und Bruttobeträge sowie Summen nach Einnahmen-/Ausgaben-Konto.
 - Bei aufgeteilten Eingangsbelegen wird statt des Original-Gesamtbetrags ausschließlich jeder Sofortaufwand-Anteil einmal in seiner Anteils-Kontierung berücksichtigt.
-- Abschreibungen sowie aufgeteilte Eingangsbeleg-Anteile für Abschreibungsfälle bleiben in dieser Phase vollständig von der EÜR-Datenaufbereitung ausgeschlossen.
+- Vorhandene Abschreibungsfälle werden separat als Betriebsausgabe/AfA ausgewiesen. Es werden ausschließlich unveränderte Monatsplanbeträge übernommen, deren Abschreibungsmonat den gewählten Zeitraum berührt; angebrochene Monate werden vollständig und nicht anteilig berechnet.
+- EÜR-Datenaufbereitung und PDF verwenden dieselbe gefilterte AfA-Summe und dieselben Fall-/Monatsdetails aus Quelle, Konto und Monatsplan. Das PDF enthält keine eigene AfA-Berechnung.
+- Abschreibungsanteile werden weder zusätzlich als Sofortaufwand noch als voller Originalbeleg berücksichtigt. Die Restcent-Regel des bestehenden Monatsplans bleibt unverändert.
 - Die rechtliche/steuerliche EÜR-Finalisierung bleibt für spätere Freigabe offen (siehe OPEN-010 und OPEN-013 bis OPEN-016).
-- Eine spätere Einbeziehung von Abschreibungsfällen in die EÜR-Datenaufbereitung erfordert gesonderte fachliche Festlegungen und einen expliziten Umsetzungsauftrag (siehe OPEN-022/OPEN-023).
 
 ## 12) Nachtrag: FR-007 (beauftragt)
 
@@ -243,7 +245,8 @@ Ziel der Aufteilung ist ausschließlich die bessere Strukturierung der bestehend
 - Teil-/Vollrückerstattungen werden separat nach ihrem Erstattungsdatum abgezogen. Zahlung und Erstattung werden nicht doppelt gezählt.
 - Netto-, Umsatzsteuer-, Vorsteuer- und Bruttobeträge werden getrennt dargestellt, sofern die zugrunde liegenden Daten eine verlässliche Trennung erlauben.
 - Der PDF-Datei ist zu entnehmen, dass es sich um eine interne Auswertung/vorbereitende Darstellung handelt und keine amtliche Anlage EÜR oder steuerrechtlich geprüfte Zuordnung vorliegt.
-- Abschreibungen, aufgeteilte Abschreibungsanteile aus Eingangsbelegen, amtliche EÜR-Zeilenzuordnungen und Steuerberatung bleiben außerhalb dieses Umsetzungsschritts.
+- Der PDF-Export weist die Summe der im Zeitraum berücksichtigten Monatsplanbeträge separat als Betriebsausgabe/AfA aus und zeigt Quellbeleg, Konto und die berücksichtigten Monatsbeträge je Abschreibungsfall. Grundlage sind ausschließlich die bereits aufbereiteten EÜR-Daten.
+- Amtliche EÜR-Zeilenzuordnungen, eine eigene AfA-Berechnung im PDF, Sonderabschreibungen und Steuerberatung bleiben außerhalb dieses Umsetzungsschritts.
 
 ## 13) Nachtrag: Admin-Navigation Einstellungen (beauftragt)
 
@@ -254,6 +257,7 @@ Ziel der Aufteilung ist ausschließlich die bessere Strukturierung der bestehend
   - „Abschreibungen“
 - „Firma“ enthält die bearbeitbaren Felder für `Firmenname` und `Firmenanschrift` aus den PDF-Rechnungseinstellungen.
 - Die Firmeneinstellungen unterstützen zusätzlich Bankdaten (`Kontoinhaber`, `Bankname`, `IBAN`, `BIC`, `Kontonummer`, `Bankleitzahl/Sort Code`). Ein Button importiert das erste gültige Konto aus WooCommerce `woocommerce_bacs_accounts` in die Formularfelder; der Import speichert nicht unmittelbar. Bei fehlenden Daten wird eine verständliche Rückmeldung angezeigt. Bestehende Firmendaten bleiben beim Hinzufügen der Felder erhalten.
+- Für PDF-Templates stehen die gespeicherten Bankdaten als Platzhalter `{{bank_account_name}}`, `{{bank_name}}`, `{{iban}}`, `{{bic}}`, `{{account_number}}` und `{{sort_code}}` zur Verfügung. Die Platzhalterbeschreibung im Template-Editor ist ein- und ausklappbar.
 - Im Bereich „PDF-Rechnung“ bleiben die bisherigen Unter-Tabs „Einstellungen“, „Templates“ und „Rechnungsnummernkreis“ erhalten; Firmenname und Anschrift sind dort nicht mehr bearbeitbar.
 - Im Bereich „Kontenverwaltung“ bleiben die bisherigen Unter-Tabs „Übersicht“ und „Einstellungen“ erhalten.
 - Bestehende gespeicherte Werte bleiben unverändert und werden weiterhin in PDF-Rechnungen sowie EÜR-PDF-Auswertungen verwendet.
@@ -289,4 +293,4 @@ Ziel der Aufteilung ist ausschließlich die bessere Strukturierung der bestehend
   - Abschreibung: Datum des jeweiligen Monatsplans
 - Die Summen über Netto, Steuer und Brutto umfassen exakt alle gefilterten sichtbaren Journalzeilen und werden unabhängig von der Pagination aus dem vollständigen Filterergebnis gebildet.
 - Stornierte und andersweitig gekennzeichnete Datensätze bleiben sichtbar und können über den Status gefiltert werden.
-- Monatliche Abschreibungszeilen werden im Journal angezeigt, verändern jedoch nicht die bestehende EÜR-Auswertung und werden dort weiterhin ausgeschlossen.
+- Monatliche Abschreibungszeilen werden im Journal angezeigt. Die EÜR-Auswertung übernimmt dieselben vorhandenen Monatsplanbeträge nach ihrer eigenen bestätigten Zeitraumregel, jedoch ohne Kopplung an Journal-Pagination oder -Filter.
