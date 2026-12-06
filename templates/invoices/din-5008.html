@@ -1,191 +1,248 @@
 <!-- Template Name: DIN 5008 Rechnung -->
 <!doctype html>
-<html>
+<html lang="de">
 <head>
-	<meta charset="utf-8">
-	<style>
-		@page { size: A4; margin: 12mm 12mm 25mm 12mm; }
-		body {
-			margin: 0;
-			padding: 0;
-			background: #ffffff;
-			font-family: Arial, sans-serif;
-			color: #111827;
-		}
-		.page {
-			position: relative;
-			width: auto;
-			min-height: auto;
-			margin: 0;
-			background: #ffffff;
-			box-sizing: border-box;
-			padding: 8mm 8mm 0 13mm;
-		}
-		.sender-line {
-			position: absolute;
-			top: 45mm;
-			left: 25mm;
-			width: 85mm;
-			font-size: 8.5pt;
-			color: #4b5563;
-			border-bottom: 1px solid #9ca3af;
-			padding-bottom: 1mm;
-		}
-		.address-window {
-			position: absolute;
-			top: 50mm;
-			left: 25mm;
-			width: 85mm;
-			height: 45mm;
-			font-size: 11pt;
-			line-height: 1.35;
-		}
-		.info-block {
-			position: absolute;
-			top: 35mm;
-			right: 20mm;
-			width: 70mm;
-			font-size: 10pt;
-		}
-		.logo-wrap {
-			text-align: right;
-			margin: 0 0 6mm;
-		}
-		.logo {
-			display: block;
-			width: auto;
-			height: auto;
-			margin: 0 0 0 auto;
-			object-fit: contain;
-			object-position: top right;
-			vertical-align: top;
-		}
-		.content {
-			margin-top: 105mm;
-		}
-		h1 {
-			margin: 0 0 4mm;
-			font-size: 20pt;
-			font-weight: 700;
-		}
-		.header-text {
-			margin-top: 3mm;
-			font-size: 9pt;
-			line-height: 1.35;
-			color: #111827;
-		}
-		.meta {
-			font-size: 10pt;
-			margin-bottom: 8mm;
-		}
-		.text-block {
-			font-size: 10.5pt;
-			line-height: 1.45;
-			margin-bottom: 8mm;
-		}
-		table {
-			width: 100%;
-			border-collapse: collapse;
-			font-size: 10pt;
-			margin-top: 4mm;
-		}
-		th, td {
-			border-bottom: 1px solid #d1d5db;
-			padding: 2.5mm 1.5mm;
-			vertical-align: top;
-			text-align: left;
-		}
-		th.right, td.right { text-align: right; }
-		tfoot td {
-			border-top: 2px solid #6b7280;
-			border-bottom: none;
-			font-weight: 700;
-		}
-		.wp-small-business-page-footer {
-			position: fixed;
-			left: 0;
-			right: 0;
-			top: auto;
-			bottom: -13mm;
-			margin: 0;
-			padding: 0 12mm;
-		}
-		.footer {
-			margin: 0;
-			padding-top: 4mm;
-			border-top: 1px solid #d1d5db;
-			font-size: 9pt;
-			line-height: 1.35;
-			color: #374151;
-		}
-		.note {
-			margin-top: 4mm;
-			font-size: 8.5pt;
-			color: #6b7280;
-		}
-	</style>
+    <meta charset="utf-8">
+    <style>
+        @page {
+            size: A4;
+            margin: 0;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            background: #ffffff;
+            font-family: Arial, sans-serif;
+            color: #111827;
+            font-size: 10pt;
+        }
+
+        .page {
+            position: relative;
+            width: 210mm;
+            min-height: 297mm;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            background: #ffffff;
+        }
+
+        /* Separates Logo: rechts oben, außerhalb des normalen Layoutflusses */
+        .logo-wrap {
+            position: absolute;
+            top: 10mm;
+            right: 20mm;
+            width: 65mm;
+            margin: 0;
+            text-align: right;
+        }
+
+        .logo {
+            display: block;
+            width: auto;
+            height: auto;
+            max-width: 65mm;
+            max-height: 25mm;
+            margin-left: auto;
+            object-fit: contain;
+            object-position: top right;
+        }
+
+        /* Rücksendezeile und Anschriftfeld */
+        .sender-line {
+            position: absolute;
+            top: 45mm;
+            left: 20mm;
+            width: 85mm;
+            height: 5mm;
+            overflow: hidden;
+            white-space: nowrap;
+            font-size: 8pt;
+            line-height: 4mm;
+        }
+
+        .address-window {
+            position: absolute;
+            top: 50mm;
+            left: 20mm;
+            width: 85mm;
+            height: 45mm;
+            overflow: hidden;
+            font-size: 10pt;
+            line-height: 1.25;
+        }
+
+        /* Firmen- und Rechnungsdaten rechts oben */
+        .info-block {
+            position: absolute;
+            top: 40mm;
+            right: 20mm;
+            width: 65mm;
+            font-size: 9pt;
+            line-height: 1.35;
+        }
+
+        .header-text {
+            margin-top: 3mm;
+            font-size: 9pt;
+            line-height: 1.35;
+            color: #111827;
+        }
+
+        /* Rechnungsinhalt beginnt unter dem Anschriftfeld */
+        .content {
+            box-sizing: border-box;
+            width: 165mm;
+            margin-left: 25mm;
+            padding-top: 105mm;
+        }
+
+        h1 {
+            margin: 0 0 4mm;
+            font-size: 20pt;
+            font-weight: 700;
+        }
+
+        .meta {
+            margin-bottom: 8mm;
+            font-size: 10pt;
+        }
+
+        .text-block {
+            margin-bottom: 8mm;
+            font-size: 10.5pt;
+            line-height: 1.45;
+        }
+
+        table {
+            width: 100%;
+            margin-top: 4mm;
+            border-collapse: collapse;
+            font-size: 10pt;
+        }
+
+        th,
+        td {
+            padding: 2.5mm 1.5mm;
+            border-bottom: 1px solid #d1d5db;
+            vertical-align: top;
+            text-align: left;
+        }
+
+        th.right,
+        td.right {
+            text-align: right;
+        }
+
+        tfoot td {
+            border-top: 2px solid #6b7280;
+            border-bottom: none;
+            font-weight: 700;
+        }
+
+        .wp-small-business-page-footer {
+            position: fixed;
+            right: 20mm;
+            bottom: 8mm;
+            left: 25mm;
+            margin: 0;
+            padding: 0;
+        }
+
+        .footer {
+            margin: 0;
+            padding-top: 4mm;
+            border-top: 1px solid #d1d5db;
+            font-size: 9pt;
+            line-height: 1.35;
+            color: #374151;
+        }
+
+        .note {
+            margin-top: 4mm;
+            font-size: 8.5pt;
+            color: #6b7280;
+        }
+    </style>
 </head>
 <body>
-	<div class="page">
-		<div class="sender-line">{{company_name}} · {{{company_lines_html}}}</div>
+    <div class="page">
+        <div class="logo-wrap">
+            {{#has_logo}}
+            <img
+                class="logo"
+                src="{{logo_url}}"
+                alt="Logo"
+                style="max-width:{{logo_width}}px;max-height:{{logo_height}}px;"
+            >
+            {{/has_logo}}
+        </div>
 
-		<div class="address-window">
-			<div><strong>{{customer_name}}</strong></div>
-			{{{customer_lines_html}}}
-		</div>
+        <div class="address-window">
+            <div><strong>{{customer_name}}</strong></div>
+            {{{customer_lines_html}}}
+        </div>
 
-		<div class="info-block">
-			<div class="logo-wrap">
-				{{#has_logo}}<img class="logo" src="{{logo_url}}" alt="Logo" style="max-width:{{logo_width}}px;max-height:{{logo_height}}px;">{{/has_logo}}
-			</div>
-			<div><strong>{{company_name}}</strong></div>
-			<div>{{{company_lines_html}}}</div>
-			<div style="margin-top: 4mm;"><strong>{{date_label}}:</strong> {{date}}</div>
-			<div class="header-text">{{{header_text_html}}}</div>
-		</div>
+        <div class="info-block">
+            <div><strong>{{company_name}}</strong></div>
+            <div>{{{company_lines_html}}}</div>
+            <div style="margin-top: 4mm;">
+                <strong>{{date_label}}:</strong> {{date}}
+            </div>
+            <div class="header-text">{{{header_text_html}}}</div>
+        </div>
 
-		<div class="content">
-			<h1>{{invoice_label}} {{invoice_number}}</h1>
-			<div class="meta">{{bill_to_label}}: {{customer_name}}</div>
+        <div class="content">
+            <h1>{{invoice_label}} {{invoice_number}}</h1>
 
-			<table>
-				<thead>
-					<tr>
-						<th>{{item_label}}</th>
-						<th class="right">{{qty_label}}</th>
-						<th class="right">{{unit_price_label}}</th>
-						<th class="right">{{total_label}}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{{#items}}
-					<tr>
-						<td>{{name}}</td>
-						<td class="right">{{qty}}</td>
-						<td class="right">{{unit_price}}</td>
-						<td class="right">{{total}}</td>
-					</tr>
-					{{/items}}
-					{{#shipping_total}}
-					<tr>
-						<td>{{shipping_label}}</td>
-						<td class="right">—</td>
-						<td class="right">—</td>
-						<td class="right">{{shipping_total}}</td>
-					</tr>
-					{{/shipping_total}}
-				</tbody>
-				<tfoot>
-					<tr>
-						<td colspan="3" class="right">{{total_label}}</td>
-						<td class="right">{{grand_total}}</td>
-					</tr>
-				</tfoot>
-			</table>
+            <div class="meta">
+                {{bill_to_label}}: {{customer_name}}
+            </div>
 
-			<div class="note">{{preview_source_hint}}</div>
-		</div>
-	</div>
-	<div class="wp-small-business-page-footer"><div class="footer">{{{footer_text_html}}}</div></div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>{{item_label}}</th>
+                        <th class="right">{{qty_label}}</th>
+                        <th class="right">{{unit_price_label}}</th>
+                        <th class="right">{{total_label}}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#items}}
+                    <tr>
+                        <td>{{name}}</td>
+                        <td class="right">{{qty}}</td>
+                        <td class="right">{{unit_price}}</td>
+                        <td class="right">{{total}}</td>
+                    </tr>
+                    {{/items}}
+
+                    {{#shipping_total}}
+                    <tr>
+                        <td>{{shipping_label}}</td>
+                        <td class="right">—</td>
+                        <td class="right">—</td>
+                        <td class="right">{{shipping_total}}</td>
+                    </tr>
+                    {{/shipping_total}}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="3" class="right">{{total_label}}</td>
+                        <td class="right">{{grand_total}}</td>
+                    </tr>
+                </tfoot>
+            </table>
+
+            <div class="note">{{preview_source_hint}}</div>
+        </div>
+    </div>
+
+    <div class="wp-small-business-page-footer">
+        <div class="footer">{{{footer_text_html}}}</div>
+    </div>
 </body>
 </html>
