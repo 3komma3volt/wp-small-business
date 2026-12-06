@@ -43,7 +43,7 @@ trait WP_Small_Business_Admin_Journal_Page_Trait {
 			<p><?php echo esc_html__('Chronologische Read-only-Übersicht. Summen beziehen sich auf alle aktuell gefilterten Journalzeilen.', 'wp-small-business'); ?></p>
 
 			<form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>">
-				<input type="hidden" name="page" value="wp-small-business-journal">
+				<input type="hidden" name="page" value="wp-small-business">
 				<table class="form-table" role="presentation">
 					<tbody>
 						<tr>
@@ -129,7 +129,8 @@ trait WP_Small_Business_Admin_Journal_Page_Trait {
 				<table class="widefat striped">
 					<thead>
 						<tr>
-							<th><?php echo esc_html__('Datum', 'wp-small-business'); ?></th>
+							<th><?php echo esc_html__('Rechnungs-/Belegdatum', 'wp-small-business'); ?></th>
+							<th><?php echo esc_html__('Zahlungsdatum', 'wp-small-business'); ?></th>
 							<th><?php echo esc_html__('Art', 'wp-small-business'); ?></th>
 							<th><?php echo esc_html__('Nummer', 'wp-small-business'); ?></th>
 							<th><?php echo esc_html__('Beschreibung', 'wp-small-business'); ?></th>
@@ -142,11 +143,12 @@ trait WP_Small_Business_Admin_Journal_Page_Trait {
 					</thead>
 					<tbody>
 						<?php if (empty($data['rows'])) : ?>
-							<tr><td colspan="9"><?php echo esc_html__('Keine Journal-Einträge für die gewählten Filter.', 'wp-small-business'); ?></td></tr>
+							<tr><td colspan="10"><?php echo esc_html__('Keine Journal-Einträge für die gewählten Filter.', 'wp-small-business'); ?></td></tr>
 						<?php else : ?>
 							<?php foreach ($data['rows'] as $row) : ?>
 								<tr>
 									<td><?php echo esc_html($row['date']); ?></td>
+									<td><?php echo esc_html(isset($row['payment_date']) && $row['payment_date'] !== '' ? $row['payment_date'] : '—'); ?></td>
 									<td><?php echo esc_html($this->get_journal_type_label($row['type'])); ?></td>
 									<td>
 										<?php if ($row['edit_url'] !== '') : ?>
@@ -157,7 +159,14 @@ trait WP_Small_Business_Admin_Journal_Page_Trait {
 									</td>
 									<td><?php echo esc_html($row['description']); ?></td>
 									<td><?php echo esc_html($row['account_label']); ?></td>
-									<td><?php echo esc_html($this->get_journal_status_label($row['status'])); ?></td>
+									<td>
+										<?php if ($row['type'] === 'sale') : ?>
+											<?php echo esc_html($this->get_journal_payment_status_label(isset($row['payment_status']) ? $row['payment_status'] : 'unpaid')); ?>
+											<br><small><?php echo esc_html__('Bestellstatus:', 'wp-small-business'); ?> <?php echo esc_html($this->get_journal_status_label($row['status'])); ?></small>
+										<?php else : ?>
+											<?php echo esc_html($this->get_journal_status_label($row['status'])); ?>
+										<?php endif; ?>
+									</td>
 									<td><?php echo esc_html($this->format_journal_amount($row['net'])); ?></td>
 									<td><?php echo esc_html($this->format_journal_amount($row['vat'])); ?></td>
 									<td><?php echo esc_html($this->format_journal_amount($row['gross'])); ?></td>
@@ -180,9 +189,10 @@ trait WP_Small_Business_Admin_Journal_Page_Trait {
 		$options = array(
 			'all' => __('Alle Status', 'wp-small-business'),
 			'paid' => __('Bezahlt', 'wp-small-business'),
-			'unpaid' => __('Nicht bezahlt', 'wp-small-business'),
+			'unpaid' => __('Unbezahlt', 'wp-small-business'),
 			'cancelled' => __('Storniert', 'wp-small-business'),
 			'refund' => __('Rückerstattung', 'wp-small-business'),
+			'deleted' => __('Gelöscht', 'wp-small-business'),
 			'depreciation' => __('Abschreibung', 'wp-small-business'),
 		);
 		if (function_exists('wc_get_order_statuses')) {
@@ -208,6 +218,12 @@ trait WP_Small_Business_Admin_Journal_Page_Trait {
 		return isset($options[$status]) ? $options[$status] : (string) $status;
 	}
 
+	private function get_journal_payment_status_label($status) {
+		return sanitize_key($status) === 'paid'
+			? __('Bezahlt', 'wp-small-business')
+			: __('Unbezahlt', 'wp-small-business');
+	}
+
 	private function format_journal_amount($amount) {
 		return number_format_i18n((float) $amount, 2) . ' €';
 	}
@@ -218,13 +234,13 @@ trait WP_Small_Business_Admin_Journal_Page_Trait {
 		}
 
 		$pagination_args = array(
-			'page' => 'wp-small-business-journal',
-			'journal_start' => isset($_GET['journal_start']) ? sanitize_text_field(wp_unslash($_GET['journal_start'])) : '',
-			'journal_end' => isset($_GET['journal_end']) ? sanitize_text_field(wp_unslash($_GET['journal_end'])) : '',
-			'journal_type' => isset($_GET['journal_type']) ? sanitize_key(wp_unslash($_GET['journal_type'])) : 'all',
-			'journal_status' => isset($_GET['journal_status']) ? sanitize_key(wp_unslash($_GET['journal_status'])) : 'all',
-			'journal_account' => isset($_GET['journal_account']) ? absint(wp_unslash($_GET['journal_account'])) : 0,
-			'journal_search' => isset($_GET['journal_search']) ? sanitize_text_field(wp_unslash($_GET['journal_search'])) : '',
+			'page' => 'wp-small-business',
+			'journal_start' => $data['start_date'],
+			'journal_end' => $data['end_date'],
+			'journal_type' => $data['type'],
+			'journal_status' => $data['status'],
+			'journal_account' => $data['account_id'],
+			'journal_search' => $data['search'],
 		);
 		$base_url = add_query_arg($pagination_args, admin_url('admin.php'));
 		$links = paginate_links(

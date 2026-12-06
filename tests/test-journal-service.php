@@ -102,6 +102,38 @@ class Test_WP_Small_Business_Journal_Service extends WP_UnitTestCase {
 		$this->assertSame(2, $result['page']);
 	}
 
+	public function test_journal_pagination_preserves_initial_default_period() {
+		$original_get = $_GET;
+		$_GET = array();
+		$admin = new WP_Small_Business_Admin();
+		$method = new ReflectionMethod($admin, 'render_journal_pagination');
+		$method->setAccessible(true);
+
+		ob_start();
+		try {
+			$method->invoke(
+				$admin,
+				array(
+					'start_date' => '2026-01-01',
+					'end_date' => '2026-12-31',
+					'type' => 'all',
+					'status' => 'all',
+					'account_id' => 0,
+					'search' => '',
+					'page' => 1,
+					'max_pages' => 2,
+				)
+			);
+			$output = ob_get_clean();
+		} finally {
+			$_GET = $original_get;
+		}
+
+		$output = html_entity_decode($output, ENT_QUOTES);
+		$this->assertStringContainsString('journal_start=2026-01-01', $output);
+		$this->assertStringContainsString('journal_end=2026-12-31', $output);
+	}
+
 	public function test_cancelled_depreciation_rows_remain_visible_and_filterable() {
 		$id = $this->create_split_expense();
 		$this->store->cancel_expense($id);
@@ -117,6 +149,110 @@ class Test_WP_Small_Business_Journal_Service extends WP_UnitTestCase {
 		$this->assertCount(2, $result['rows']);
 		$this->assertSame(array('expense', 'depreciation'), array_column($result['rows'], 'type'));
 		$this->assertSame(50.5, $result['totals']['gross']);
+	}
+
+	public function test_unpaid_sale_remains_in_journal_with_unpaid_status_and_no_payment_date() {
+		if (!function_exists('wc_create_order') || !class_exists('WC_DateTime')) {
+			$this->markTestSkipped('WooCommerce order helpers are not available.');
+		}
+
+		$order = wc_create_order();
+		$issued_at = (new WC_DateTime('2026-12-12 10:00:00'))->getTimestamp();
+		$order->set_date_created(new WC_DateTime('2026-12-11 12:00:00'));
+		$order->set_date_paid(null);
+		$order->set_status('pending');
+		$order->set_total(119);
+		$order->update_meta_data('_wp_small_business_invoice_number', 'RE-2026-0110');
+		$order->update_meta_data('_wp_small_business_invoice_issued_at', $issued_at);
+		$order->save();
+
+		$result = $this->service->prepare(
+			array(
+				'start_date' => '2026-12-01',
+				'end_date' => '2026-12-31',
+				'type' => 'sale',
+			)
+		);
+		$unpaid_result = $this->service->prepare(
+			array(
+				'start_date' => '2026-12-01',
+				'end_date' => '2026-12-31',
+				'type' => 'sale',
+				'status' => 'unpaid',
+			)
+		);
+
+		$this->assertCount(1, $result['rows']);
+		$this->assertSame('RE-2026-0110', $result['rows'][0]['number']);
+		$this->assertSame('2026-12-12', $result['rows'][0]['date']);
+		$this->assertSame('unpaid', $result['rows'][0]['payment_status']);
+		$this->assertSame('', $result['rows'][0]['payment_date']);
+		$this->assertCount(1, $unpaid_result['rows']);
+
+		$order->delete(true);
+	}
+
+	public function test_late_payment_updates_same_journal_sale_and_euer_payment_year() {
+		if (!function_exists('wc_create_order') || !class_exists('WC_DateTime')) {
+			$this->markTestSkipped('WooCommerce order helpers are not available.');
+		}
+
+		update_option('wp_small_business_accounting_relevant_order_statuses', array('wc-completed'));
+		$order = wc_create_order();
+		$order->set_date_created(new WC_DateTime('2026-12-20 12:00:00'));
+		$order->set_date_paid(null);
+		$order->set_status('pending');
+		$order->set_total(119);
+		$order->update_meta_data('_wp_small_business_invoice_number', 'RE-2026-0120');
+		$order->update_meta_data('_wp_small_business_invoice_issued_at', (new WC_DateTime('2026-12-21 09:00:00'))->getTimestamp());
+		$order->save();
+
+		$unpaid_journal = $this->service->prepare(
+			array(
+				'start_date' => '2026-12-01',
+				'end_date' => '2026-12-31',
+				'type' => 'sale',
+			)
+		);
+
+		$order->set_date_paid(new WC_DateTime('2027-01-05 14:30:00'));
+		$order->set_status('completed');
+		$order->save();
+
+		$paid_journal = $this->service->prepare(
+			array(
+				'start_date' => '2026-12-01',
+				'end_date' => '2026-12-31',
+				'type' => 'sale',
+			)
+		);
+		$january_journal = $this->service->prepare(
+			array(
+				'start_date' => '2027-01-01',
+				'end_date' => '2027-01-31',
+				'type' => 'sale',
+			)
+		);
+		$december_euer = (new WP_Small_Business_Euer_Service())->prepare('2026-12-01', '2026-12-31');
+		$january_euer = (new WP_Small_Business_Euer_Service())->prepare('2027-01-01', '2027-01-31');
+
+		$this->assertCount(1, $unpaid_journal['rows']);
+		$this->assertSame('unpaid', $unpaid_journal['rows'][0]['payment_status']);
+		$this->assertCount(1, $paid_journal['rows']);
+		$this->assertSame('RE-2026-0120', $paid_journal['rows'][0]['number']);
+		$this->assertSame('2026-12-21', $paid_journal['rows'][0]['date']);
+		$this->assertSame('paid', $paid_journal['rows'][0]['payment_status']);
+		$this->assertSame('2027-01-05', $paid_journal['rows'][0]['payment_date']);
+		$this->assertEmpty($january_journal['rows']);
+		$this->assertSame(0.0, (float) $december_euer['totals']['income_gross']);
+		$this->assertEmpty($december_euer['sales']['rows']);
+		$this->assertCount(1, $january_euer['sales']['rows']);
+		$this->assertSame(119.0, (float) $january_euer['totals']['income_gross']);
+		$this->assertSame('2027-01-05', $january_euer['sales']['rows'][0]['date']);
+		$this->assertSame('RE-2026-0120', $january_euer['sales']['rows'][0]['document_number']);
+
+		$order->delete(true);
+		delete_option('wp_small_business_accounting_relevant_order_statuses');
 	}
 
 	private function create_split_expense() {

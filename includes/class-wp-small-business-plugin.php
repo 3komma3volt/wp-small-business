@@ -8,12 +8,17 @@ if (!defined('ABSPATH')) {
 }
 
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-accounts-store.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-sales-account-resolver.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-expenses-store.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-number-format.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-credit-note-number-service.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-credit-note-pdf-service.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-journal-service.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-admin.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-template-engine.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-pdf-exporter.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-euer-service.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-order-invoice-metabox.php';
 
 class WP_Small_Business_Plugin {
 	/**
@@ -26,6 +31,12 @@ class WP_Small_Business_Plugin {
 
 		$admin = new WP_Small_Business_Admin();
 		$admin->register_hooks();
+		$credit_note_numbers = new WP_Small_Business_Credit_Note_Number_Service();
+		$credit_note_numbers->register_hooks();
+		$credit_note_pdfs = new WP_Small_Business_Credit_Note_PDF_Service($admin, $credit_note_numbers);
+		$credit_note_pdfs->register_hooks();
+		$invoice_metabox = new WP_Small_Business_Order_Invoice_Metabox($admin, $credit_note_pdfs);
+		$invoice_metabox->register_hooks();
 	}
 
 	/**
@@ -44,6 +55,8 @@ class WP_Small_Business_Plugin {
 		$accounts_store->maybe_migrate();
 		$expenses_store = new WP_Small_Business_Expenses_Store();
 		$expenses_store->maybe_migrate();
+		$credit_note_numbers = new WP_Small_Business_Credit_Note_Number_Service();
+		$credit_note_numbers->migrate_batch();
 	}
 
 	/**

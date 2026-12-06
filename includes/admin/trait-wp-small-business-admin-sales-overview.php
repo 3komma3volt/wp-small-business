@@ -17,8 +17,8 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 		}
 
 		$page = isset($_POST['page']) ? sanitize_key(wp_unslash($_POST['page'])) : '';
-		$tab  = isset($_POST['tab']) ? sanitize_key(wp_unslash($_POST['tab'])) : 'overview';
-		if ($page !== 'wp-small-business-sales-invoices' || $tab !== 'overview') {
+		$tab  = isset($_POST['tab']) ? sanitize_key(wp_unslash($_POST['tab'])) : '';
+		if ($page !== 'wp-small-business-sales-invoices' || ($tab !== '' && $tab !== 'overview')) {
 			return;
 		}
 
@@ -77,11 +77,14 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 		}
 
 		$stored_pdf_path = $this->get_stored_invoice_pdf_path($order);
-		if ($stored_pdf_path !== '' && is_readable($stored_pdf_path)) {
+		$stored_relative_path = trim((string) $order->get_meta($this->order_invoice_pdf_meta_key, true));
+		if ($stored_relative_path !== '') {
 			return array(
 				'number' => $invoice_number,
 				'state'  => 'issued',
-				'label'  => __('Ausgestellt', 'wp-small-business'),
+				'label'  => $this->is_readable_invoice_pdf($stored_pdf_path)
+					? __('Ausgestellt', 'wp-small-business')
+					: __('Ausgestellt; PDF wird beim Download neu erzeugt', 'wp-small-business'),
 			);
 		}
 
@@ -188,27 +191,42 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 	}
 
 	/**
+	 * Returns the amount still remaining on an order after refunds.
+	 *
+	 * @param WC_Order|object $order WooCommerce order object.
+	 *
+	 * @return float
+	 */
+	private function get_order_display_amount($order) {
+		if (method_exists($order, 'get_remaining_refund_amount')) {
+			return (float) $order->get_remaining_refund_amount();
+		}
+
+		return method_exists($order, 'get_total') ? (float) $order->get_total() : 0.0;
+	}
+
+	/**
 	 * Redirect helper for sales overview notices.
 	 *
-	 * @param string $notice Notice key.
+	 * @param string $notice     Notice key.
+	 * @param string $error_code Optional PDF failure code.
 	 */
-	private function redirect_sales_overview_with_notice($notice) {
+	private function redirect_sales_overview_with_notice($notice, $error_code = '') {
 		$current_page = isset($_GET['orders_page']) ? absint(wp_unslash($_GET['orders_page'])) : 1;
 		if ($current_page < 1) {
 			$current_page = 1;
 		}
 
-		wp_safe_redirect(
-			add_query_arg(
-				array(
-					'page'            => 'wp-small-business-sales-invoices',
-					'tab'             => 'overview',
-					'orders_page'     => $current_page,
-					'wp_small_notice' => sanitize_key($notice),
-				),
-				admin_url('admin.php')
-			)
+		$args = array(
+			'page'            => 'wp-small-business-sales-invoices',
+			'orders_page'     => $current_page,
+			'wp_small_notice' => sanitize_key($notice),
 		);
+		if ($error_code !== '') {
+			$args['wpsb_invoice_error'] = sanitize_key($error_code);
+		}
+
+		wp_safe_redirect(add_query_arg($args, admin_url('admin.php')));
 		exit;
 	}
 
@@ -219,13 +237,12 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 	 *
 	 * @return array{type: string, message: string}|null
 	 */
-	private function get_sales_overview_notice($notice) {
+	private function get_sales_overview_notice($notice, $error_code = '') {
 		$map = array(
 			'invalid_order'         => array('type' => 'error', 'message' => __('Ungültige Bestellung für den Rechnungsdownload.', 'wp-small-business')),
 			'woocommerce_missing'   => array('type' => 'error', 'message' => __('WooCommerce ist nicht verfügbar.', 'wp-small-business')),
 			'order_missing'         => array('type' => 'error', 'message' => __('Bestellung wurde nicht gefunden oder wurde gelöscht.', 'wp-small-business')),
 			'numbering_failed'      => array('type' => 'error', 'message' => __('Rechnungsnummer konnte nicht vergeben werden. Bitte Nummernformat, Startwert und Jahreskennzeichnung prüfen.', 'wp-small-business')),
-			'invoice_file_missing'  => array('type' => 'error', 'message' => __('Rechnung war als erstellt markiert, die PDF-Datei fehlt jedoch im sicheren Speicher.', 'wp-small-business')),
 			'invoice_read_failed'   => array('type' => 'error', 'message' => __('Gespeicherte Rechnungs-PDF konnte nicht gelesen werden.', 'wp-small-business')),
 			'invoice_create_failed' => array('type' => 'error', 'message' => __('Rechnungs-PDF konnte nicht erzeugt werden.', 'wp-small-business')),
 			'invoice_store_failed'  => array('type' => 'error', 'message' => __('Rechnungs-PDF konnte nicht sicher gespeichert werden.', 'wp-small-business')),
@@ -234,6 +251,24 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 			'income_account_order_invalid' => array('type' => 'error', 'message' => __('Bestellung für Einnahmenkonto-Zuordnung wurde nicht gefunden.', 'wp-small-business')),
 		);
 
+		if ($notice === 'invoice_create_failed') {
+			$failure_messages = array(
+				'invoice_template_missing' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil kein gültiges Rechnungstemplate vorhanden ist.', 'wp-small-business'),
+				'invoice_items_missing' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil die Bestellung keine abrechenbaren Positionen enthält.', 'wp-small-business'),
+				'pdf_engine_missing' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil die PDF-Engine nicht verfügbar ist.', 'wp-small-business'),
+				'pdf_render_failed' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil das PDF-Rendering fehlgeschlagen ist.', 'wp-small-business'),
+				'invoice_storage_unavailable' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil das sichere Zielverzeichnis nicht verfügbar oder nicht beschreibbar ist.', 'wp-small-business'),
+				'invoice_storage_failed' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil die Datei nicht gespeichert oder gelesen werden konnte.', 'wp-small-business'),
+				'invoice_storage_invalid_path' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil der gespeicherte Zielpfad ungültig ist.', 'wp-small-business'),
+				'invoice_pdf_unreadable' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil die neu gespeicherte Datei nicht lesbar ist.', 'wp-small-business'),
+				'invoice_order_invalid' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil die Bestellung nicht verarbeitet werden konnte.', 'wp-small-business'),
+				'invoice_generation_exception' => __('Rechnungs-PDF konnte nicht erzeugt werden, weil während der Erzeugung ein interner Fehler aufgetreten ist.', 'wp-small-business'),
+			);
+			if (isset($failure_messages[$error_code])) {
+				return array('type' => 'error', 'message' => $failure_messages[$error_code]);
+			}
+		}
+
 		return isset($map[$notice]) ? $map[$notice] : null;
 	}
 
@@ -241,10 +276,14 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 	 * Renders sales and outgoing invoices overview based on WooCommerce orders.
 	 */
 	public function render_sales_invoices_page() {
-		$allowed_tabs = array('overview', 'settings');
-		$active_tab   = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'overview';
-		if (!in_array($active_tab, $allowed_tabs, true)) {
-			$active_tab = 'overview';
+		$active_tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : '';
+		if ($active_tab === 'settings') {
+			$redirect_args = array();
+			if (isset($_GET['settings-updated'])) {
+				$redirect_args['settings-updated'] = sanitize_text_field(wp_unslash($_GET['settings-updated']));
+			}
+			wp_safe_redirect($this->get_settings_page_url('sales-invoices', $redirect_args));
+			exit;
 		}
 
 		$current_page = isset($_GET['orders_page']) ? absint(wp_unslash($_GET['orders_page'])) : 1;
@@ -252,125 +291,22 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 			$current_page = 1;
 		}
 
-		$settings_tab_url = add_query_arg(
-			array(
-				'page' => 'wp-small-business-sales-invoices',
-				'tab'  => 'settings',
-			),
-			admin_url('admin.php')
-		);
+		$settings_tab_url = $this->get_settings_page_url('sales-invoices');
 
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__('Ausgangsrechnungen', 'wp-small-business'); ?></h1>
 			<p><?php echo esc_html__('Übersicht über WooCommerce-Bestellungen als Basis für die spätere Buchhaltungsfunktion.', 'wp-small-business'); ?></p>
 
-			<nav class="nav-tab-wrapper">
-				<a href="<?php echo esc_url(add_query_arg(array('page' => 'wp-small-business-sales-invoices', 'tab' => 'overview'), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $active_tab === 'overview' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Übersicht', 'wp-small-business'); ?></a>
-				<a href="<?php echo esc_url($settings_tab_url); ?>" class="nav-tab <?php echo $active_tab === 'settings' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Einstellungen', 'wp-small-business'); ?></a>
-			</nav>
-
 			<?php
 			$notice_key = isset($_GET['wp_small_notice']) ? sanitize_key(wp_unslash($_GET['wp_small_notice'])) : '';
-			$notice     = $this->get_sales_overview_notice($notice_key);
+			$error_code = isset($_GET['wpsb_invoice_error']) ? sanitize_key(wp_unslash($_GET['wpsb_invoice_error'])) : '';
+			$notice     = $this->get_sales_overview_notice($notice_key, $error_code);
 			?>
 			<?php if (is_array($notice)) : ?>
 				<div class="notice notice-<?php echo esc_attr($notice['type']); ?>">
 					<p><?php echo esc_html($notice['message']); ?></p>
 				</div>
-			<?php endif; ?>
-
-			<?php if ($active_tab === 'settings') : ?>
-				<?php
-				if (!function_exists('wc_get_order_statuses')) {
-					?>
-					<div class="notice notice-warning">
-						<p><?php echo esc_html__('WooCommerce ist nicht verfügbar. Für die Status-Einstellungen wird eine aktive WooCommerce-Installation benötigt.', 'wp-small-business'); ?></p>
-					</div>
-					<?php
-					echo '</div>';
-					return;
-				}
-
-				$available_statuses = $this->get_available_order_statuses();
-				$selected_statuses  = $this->get_accounting_relevant_statuses();
-				$income_candidates  = $this->get_sales_income_account_candidates();
-				$default_income_id  = $this->get_sales_default_income_account_id();
-				?>
-				<?php if (isset($_GET['settings-updated']) && $_GET['settings-updated'] === 'true') : ?>
-					<div class="notice notice-success is-dismissible">
-						<p><?php echo esc_html__('Einstellungen gespeichert.', 'wp-small-business'); ?></p>
-					</div>
-				<?php endif; ?>
-				<form method="post" action="options.php">
-					<?php settings_fields('wp_small_business_sales_settings_group'); ?>
-					<table class="form-table" role="presentation">
-						<tr>
-							<th scope="row"><?php echo esc_html__('Rechnungen, die in der Bilanzierung berücksichtigt werden', 'wp-small-business'); ?></th>
-							<td>
-								<input type="hidden" name="<?php echo esc_attr($this->accounting_relevant_statuses_option_key); ?>[]" value="">
-								<?php foreach ($available_statuses as $status_key => $status_label) : ?>
-									<label style="display:block; margin-bottom:6px;">
-										<input
-											type="checkbox"
-											name="<?php echo esc_attr($this->accounting_relevant_statuses_option_key); ?>[]"
-											value="<?php echo esc_attr($status_key); ?>"
-											<?php checked(in_array($status_key, $selected_statuses, true)); ?>
-										>
-										<?php echo esc_html($status_label); ?>
-									</label>
-								<?php endforeach; ?>
-								<p class="description"><?php echo esc_html__('Nur Rechnungen mit diesen Bestellstatus werden später in der Buchhaltung berücksichtigt. Andere Rechnungen werden weiterhin angezeigt.', 'wp-small-business'); ?></p>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row"><?php echo esc_html__('Standardkonto für Einnahmen', 'wp-small-business'); ?></th>
-							<td>
-								<?php if (empty($income_candidates)) : ?>
-									<p class="description">
-										<?php echo esc_html__('Es ist aktuell kein aktives Einnahmen-Konto vorhanden. Bitte legen Sie zuerst in der Kontenverwaltung ein aktives Konto vom Typ Einnahmen an.', 'wp-small-business'); ?>
-									</p>
-									<input type="hidden" name="<?php echo esc_attr($this->sales_default_income_account_option_key); ?>" value="0">
-								<?php else : ?>
-									<select name="<?php echo esc_attr($this->sales_default_income_account_option_key); ?>">
-										<option value="0"><?php echo esc_html__('— kein Standardkonto —', 'wp-small-business'); ?></option>
-										<?php foreach ($income_candidates as $account) : ?>
-											<?php
-											$account_id = (int) $account['id'];
-											$label      = (string) $account['account_number'] . ' – ' . (string) $account['account_label'] . ' (' . (string) $account['account_type'] . ')';
-											?>
-											<option value="<?php echo esc_attr((string) $account_id); ?>" style="<?php echo esc_attr($this->get_account_option_style((string) $account['account_type'])); ?>" <?php selected($default_income_id, $account_id); ?>>
-												<?php echo esc_html($label); ?>
-											</option>
-										<?php endforeach; ?>
-									</select>
-									<p class="description"><?php echo esc_html__('Dieses Konto wird als Standard für künftige Buchungszuordnungen von Verkäufen vorgemerkt.', 'wp-small-business'); ?></p>
-								<?php endif; ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row"><?php echo esc_html__('Stornierte Rechnungen', 'wp-small-business'); ?></th>
-							<td>
-								<label>
-									<input type="hidden" name="<?php echo esc_attr($this->cancelled_invoices_as_zero_option_key); ?>" value="0">
-									<input
-										type="checkbox"
-										name="<?php echo esc_attr($this->cancelled_invoices_as_zero_option_key); ?>"
-										value="1"
-										<?php checked($this->should_cancelled_invoices_be_zero()); ?>
-									>
-									<?php echo esc_html__('Stornierte Rechnungen als Null (0 €) bilanzieren', 'wp-small-business'); ?>
-								</label>
-							</td>
-						</tr>
-					</table>
-
-					<?php submit_button(__('Einstellungen speichern', 'wp-small-business')); ?>
-				</form>
-				<?php
-				echo '</div>';
-				return;
-				?>
 			<?php endif; ?>
 
 			<?php
@@ -395,6 +331,8 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 				$income_candidate_map[(int) $candidate['id']] = $candidate;
 			}
 			$default_income_account_id = $this->get_sales_default_income_account_id();
+			$credit_note_numbers = new WP_Small_Business_Credit_Note_Number_Service();
+			$credit_note_pdfs = new WP_Small_Business_Credit_Note_PDF_Service($this, $credit_note_numbers);
 
 			$this->assign_missing_invoice_numbers_for_overview();
 
@@ -467,22 +405,24 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 
 							$order_number = method_exists($order, 'get_order_number') ? (string) $order->get_order_number() : (string) $order->get_id();
 							$order_date   = method_exists($order, 'get_date_created') ? $order->get_date_created() : null;
-							$order_total  = method_exists($order, 'get_formatted_order_total')
-								? $order->get_formatted_order_total()
-								: (function_exists('wc_price') ? wc_price((float) $order->get_total()) : number_format_i18n((float) $order->get_total(), 2));
+							$order_amount = $this->get_order_display_amount($order);
+							$order_total  = function_exists('wc_price')
+								? wc_price(
+									$order_amount,
+									method_exists($order, 'get_currency') ? array('currency' => $order->get_currency()) : array()
+								)
+								: number_format_i18n($order_amount, 2);
 							$order_status = method_exists($order, 'get_status') ? (string) $order->get_status() : '';
 							$status_key   = $order_status !== '' && strpos($order_status, 'wc-') !== 0 ? 'wc-' . $order_status : $order_status;
 							$status_label = function_exists('wc_get_order_status_name') ? wc_get_order_status_name($status_key) : $order_status;
 							$invoice_data  = $this->get_invoice_status_for_order($order);
 							$is_relevant   = $this->is_order_accounting_relevant($order);
-							$show_zero     = $this->should_cancelled_invoices_be_zero() && $this->is_order_cancelled($order);
 							$download_url  = wp_nonce_url(
 								add_query_arg(
 									array(
 										'action'      => 'wp_small_business_download_order_invoice',
 										'order_id'    => (int) $order->get_id(),
 										'orders_page' => $current_page,
-										'tab'         => 'overview',
 									),
 									admin_url('admin-post.php')
 								),
@@ -513,10 +453,7 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 								</td>
 								<td><?php echo esc_html((string) $status_label); ?></td>
 								<td>
-									<?php if ($show_zero) : ?>
-										<del><?php echo wp_kses_post((string) $order_total); ?></del>
-										<?php echo wp_kses_post(function_exists('wc_price') ? wc_price(0) : '0 €'); ?>
-									<?php elseif ($is_relevant) : ?>
+									<?php if ($is_relevant) : ?>
 										<?php echo wp_kses_post((string) $order_total); ?>
 									<?php else : ?>
 										<del><?php echo wp_kses_post((string) $order_total); ?></del><span aria-hidden="true">*</span>
@@ -556,11 +493,18 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 									<a class="button button-secondary" href="<?php echo esc_url($download_url); ?>">
 										<?php echo esc_html__('Rechnung herunterladen', 'wp-small-business'); ?>
 									</a>
+									<?php foreach ($order->get_refunds() as $refund) : ?>
+										<?php $credit_note_number = $credit_note_numbers->ensure_refund_number($refund); ?>
+										<?php if (!is_wp_error($credit_note_number)) : ?>
+											<br><a class="button button-secondary" href="<?php echo esc_url($credit_note_pdfs->get_admin_download_url($refund)); ?>" style="margin-top:8px;">
+												<?php echo esc_html(sprintf(__('Stornobeleg (PDF): %s', 'wp-small-business'), $credit_note_number)); ?>
+											</a>
+										<?php endif; ?>
+									<?php endforeach; ?>
 									<?php if (!empty($income_candidates)) : ?>
-										<form method="post" action="<?php echo esc_url(admin_url('admin.php?page=wp-small-business-sales-invoices&tab=overview&orders_page=' . $current_page)); ?>" style="margin-top:8px;">
+										<form method="post" action="<?php echo esc_url(admin_url('admin.php?page=wp-small-business-sales-invoices&orders_page=' . $current_page)); ?>" style="margin-top:8px;">
 											<?php wp_nonce_field('wp_small_business_sales_income_account_' . (int) $order->get_id(), 'wp_small_business_sales_income_account_nonce'); ?>
 											<input type="hidden" name="page" value="wp-small-business-sales-invoices">
-											<input type="hidden" name="tab" value="overview">
 											<input type="hidden" name="wp_small_business_sales_account_action" value="save_income_account">
 											<input type="hidden" name="order_id" value="<?php echo esc_attr((string) $order->get_id()); ?>">
 											<select name="income_account_id">
@@ -604,7 +548,6 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 						'base'      => add_query_arg(
 							array(
 								'page'        => 'wp-small-business-sales-invoices',
-								'tab'         => 'overview',
 								'orders_page' => '%#%',
 							),
 							admin_url('admin.php')

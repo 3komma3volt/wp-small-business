@@ -11,13 +11,13 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 	/**
 	 * Renders invoice settings with tabs and live preview.
 	 */
-	public function render_invoice_settings_page($embedded = false) {
+	public function render_invoice_settings_page($embedded = false, $tab_override = '') {
 		$invoice_settings   = $this->get_invoice_settings();
 		$numbering_settings = $this->get_invoice_numbering_settings();
-		$counter_activated  = $this->is_invoice_counter_activated();
+		$counter_activated  = $this->is_invoice_counter_activated() || $this->is_credit_note_counter_activated();
 		$templates          = $this->list_invoice_templates();
 		$tab_query_key      = $embedded ? 'pdf_tab' : 'tab';
-		$tab                = isset($_GET[$tab_query_key]) ? sanitize_key(wp_unslash($_GET[$tab_query_key])) : 'settings';
+		$tab                = $tab_override !== '' ? sanitize_key($tab_override) : (isset($_GET[$tab_query_key]) ? sanitize_key(wp_unslash($_GET[$tab_query_key])) : 'settings');
 		$selected_template  = isset($_GET['template']) ? sanitize_key(wp_unslash($_GET['template'])) : $invoice_settings['active_template'];
 		$base_args          = $embedded
 			? array('page' => 'wp-small-business-settings', 'settings_tab' => 'pdf')
@@ -38,23 +38,26 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 			'source'  => 'runtime',
 			'path'    => '',
 		);
+		$credit_numbering_settings = $numbering_settings;
+		$credit_numbering_settings['sequence_padding'] = $numbering_settings['credit_note_sequence_padding'];
 
 		?>
 		<?php if (!$embedded) : ?>
 			<div class="wrap">
 		<?php endif; ?>
-			<h2><?php echo esc_html__('PDF-Rechnung', 'wp-small-business'); ?></h2>
-			<p><?php echo esc_html__('Konfiguration der Rechnungsvorlagen, Nummernkreise und Live-Vorschau.', 'wp-small-business'); ?></p>
+			<h2><?php echo esc_html($tab === 'numbering' ? __('Nummernkreise', 'wp-small-business') : __('PDF-Rechnung', 'wp-small-business')); ?></h2>
+			<p><?php echo esc_html($tab === 'numbering' ? __('Konfiguration der Rechnungs- und Stornonummernkreise.', 'wp-small-business') : __('Konfiguration der Rechnungsvorlagen und Live-Vorschau.', 'wp-small-business')); ?></p>
 			<?php $this->render_settings_saved_notice($tab); ?>
 			<?php settings_errors($this->invoice_numbering_option_key); ?>
 
 			<?php $this->render_template_tab_notices(); ?>
 
+			<?php if ($tab !== 'numbering') : ?>
 			<nav class="nav-tab-wrapper">
 				<a href="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'settings')), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'settings' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Einstellungen', 'wp-small-business'); ?></a>
 				<a href="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'templates')), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'templates' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Templates', 'wp-small-business'); ?></a>
-				<a href="<?php echo esc_url(add_query_arg(array_merge($base_args, array($tab_query_key => 'numbering')), admin_url('admin.php'))); ?>" class="nav-tab <?php echo $tab === 'numbering' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Rechnungsnummernkreis', 'wp-small-business'); ?></a>
 			</nav>
+			<?php endif; ?>
 
 			<div class="wp-small-business-invoice-settings-layout">
 				<div class="wp-small-business-invoice-settings-form-column">
@@ -84,7 +87,9 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 									<th scope="row"><label for="wp-small-business-template-content"><?php echo esc_html__('Template-Inhalt (HTML)', 'wp-small-business'); ?></label></th>
 									<td>
 										<textarea id="wp-small-business-template-content" class="large-text code wp-small-business-preview-field" name="template_content" rows="20"><?php echo esc_textarea($current_editor_template['content']); ?></textarea>
-										<table class="widefat striped wp-small-business-template-placeholders" style="max-width: 760px; margin-top: 10px;">
+										<details class="wp-small-business-template-placeholders" style="max-width: 760px; margin-top: 10px;">
+											<summary><?php echo esc_html__('Verfügbare Template-Platzhalter anzeigen', 'wp-small-business'); ?></summary>
+										<table class="widefat striped" style="margin-top: 10px;">
 											<thead>
 												<tr>
 													<th scope="col" style="padding-left: 20px;"><?php echo esc_html__('Platzhalter', 'wp-small-business'); ?></th>
@@ -99,6 +104,30 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 												<tr>
 													<td><code>{{{company_lines_html}}}</code></td>
 													<td><?php echo esc_html__('Firmenadressblock (mit Zeilenumbrüchen)', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
+													<td><code>{{bank_account_name}}</code></td>
+													<td><?php echo esc_html__('Kontoinhaber', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
+													<td><code>{{bank_name}}</code></td>
+													<td><?php echo esc_html__('Bankname', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
+													<td><code>{{iban}}</code></td>
+													<td><?php echo esc_html__('IBAN', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
+													<td><code>{{bic}}</code></td>
+													<td><?php echo esc_html__('BIC', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
+													<td><code>{{account_number}}</code></td>
+													<td><?php echo esc_html__('Kontonummer', 'wp-small-business'); ?></td>
+												</tr>
+												<tr>
+													<td><code>{{sort_code}}</code></td>
+													<td><?php echo esc_html__('Bankleitzahl / Sort Code', 'wp-small-business'); ?></td>
 												</tr>
 												<tr>
 													<td><code>{{logo_url}}</code></td>
@@ -202,6 +231,7 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 												</tr>
 											</tbody>
 										</table>
+										</details>
 									</td>
 								</tr>
 							</table>
@@ -251,15 +281,26 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 									</td>
 								</tr>
 								<tr>
-									<th scope="row"><label for="wp-small-business-number-date-format"><?php echo esc_html__('Datumsformat für {DATE}', 'wp-small-business'); ?></label></th>
+									<th scope="row"><label for="wp-small-business-credit-note-number-format"><?php echo esc_html__('Stornonummern-Format', 'wp-small-business'); ?></label></th>
+									<td>
+										<input type="text" class="regular-text wp-small-business-preview-field" id="wp-small-business-credit-note-number-format" name="<?php echo esc_attr($this->invoice_numbering_option_key); ?>[credit_note_number_format]" value="<?php echo esc_attr($numbering_settings['credit_note_number_format']); ?>">
+										<p class="description"><?php echo esc_html__('Platzhalter: {DATE}, {YYYY}, {YY}, {MM}, {DD}, {SEQ}. Standard: ST{YYYY}-{SEQ}', 'wp-small-business'); ?></p>
+									</td>
+								</tr>
+								<tr>
+									<th scope="row"><label for="wp-small-business-number-date-format"><?php echo esc_html__('Datumsformat für {DATE} / {{date}}', 'wp-small-business'); ?></label></th>
 									<td>
 										<input type="text" class="regular-text wp-small-business-preview-field" id="wp-small-business-number-date-format" name="<?php echo esc_attr($this->invoice_numbering_option_key); ?>[date_format]" value="<?php echo esc_attr($numbering_settings['date_format']); ?>">
-										<p class="description"><?php echo esc_html__('Verwendet WordPress/PHP Datumsformat, z. B. Ymd oder d.m.Y.', 'wp-small-business'); ?></p>
+										<p class="description"><?php echo esc_html__('Gilt für {DATE} in Nummern sowie {{date}} in Rechnungs- und Stornobeleg-PDFs. Verwendet WordPress/PHP Datumsformat, z. B. Ymd oder d.m.Y.', 'wp-small-business'); ?></p>
 									</td>
 								</tr>
 								<tr>
 									<th scope="row"><label for="wp-small-business-number-sequence-padding"><?php echo esc_html__('Stellen für laufende Nummer ({SEQ})', 'wp-small-business'); ?></label></th>
 									<td><input type="number" min="1" max="12" step="1" class="small-text wp-small-business-preview-field" id="wp-small-business-number-sequence-padding" name="<?php echo esc_attr($this->invoice_numbering_option_key); ?>[sequence_padding]" value="<?php echo esc_attr($numbering_settings['sequence_padding']); ?>"></td>
+								</tr>
+								<tr>
+									<th scope="row"><label for="wp-small-business-credit-note-sequence-padding"><?php echo esc_html__('Stellen für laufende Stornonummer ({SEQ})', 'wp-small-business'); ?></label></th>
+									<td><input type="number" min="1" max="12" step="1" class="small-text wp-small-business-preview-field" id="wp-small-business-credit-note-sequence-padding" name="<?php echo esc_attr($this->invoice_numbering_option_key); ?>[credit_note_sequence_padding]" value="<?php echo esc_attr($numbering_settings['credit_note_sequence_padding']); ?>"></td>
 								</tr>
 								<tr>
 									<th scope="row"><label for="wp-small-business-counter-start-value"><?php echo esc_html__('Startwert laufende Nummer', 'wp-small-business'); ?></label></th>
@@ -301,12 +342,16 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 									</td>
 								</tr>
 								<tr>
-									<th scope="row"><?php echo esc_html__('Beispielvorschau', 'wp-small-business'); ?></th>
+									<th scope="row"><?php echo esc_html__('Beispielvorschau Rechnung', 'wp-small-business'); ?></th>
 									<td><code id="wp-small-business-numbering-sample" data-sequence="<?php echo esc_attr(max(1, (int) $numbering_settings['counter_start_value'])); ?>"><?php echo esc_html($this->generate_invoice_number($numbering_settings, max(1, (int) $numbering_settings['counter_start_value']))); ?></code></td>
+								</tr>
+								<tr>
+									<th scope="row"><?php echo esc_html__('Beispielvorschau Storno', 'wp-small-business'); ?></th>
+									<td><code id="wp-small-business-numbering-sample" data-sequence="1"><?php echo esc_html(WP_Small_Business_Number_Format::format($credit_numbering_settings, 'credit_note_number_format', 1, time(), 'ST{YYYY}-{SEQ}')); ?></code></td>
 								</tr>
 							</table>
 
-							<?php submit_button(__('Nummernkreis speichern', 'wp-small-business')); ?>
+							<?php submit_button(__('Nummernkreise speichern', 'wp-small-business')); ?>
 						</form>
 					<?php else : ?>
 						<form method="post" action="options.php" id="wp-small-business-invoice-settings-form">
@@ -321,6 +366,42 @@ trait WP_Small_Business_Admin_Invoice_Settings_Page_Trait {
 												<option value="<?php echo esc_attr($template_id); ?>" <?php selected($invoice_settings['active_template'], $template_id); ?>><?php echo esc_html($template['name']); ?></option>
 											<?php endforeach; ?>
 										</select>
+									</td>
+								</tr>
+
+								<tr>
+									<th scope="row"><label for="wp-small-business-invoice-title"><?php echo esc_html__('Dokumententitel für Rechnung', 'wp-small-business'); ?></label></th>
+									<td>
+										<input type="text" id="wp-small-business-invoice-title" class="regular-text wp-small-business-preview-field" name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[invoice_title]" value="<?php echo esc_attr($invoice_settings['invoice_title']); ?>">
+										<p class="description"><?php echo esc_html__('Kann über den Filter „wp_small_business_invoice_title“ überschrieben werden.', 'wp-small-business'); ?></p>
+									</td>
+								</tr>
+																<tr>
+									<th scope="row"><?php echo esc_html__('E-Mail-Anhang für Rechnungen', 'wp-small-business'); ?></th>
+									<td>
+										<input type="hidden" name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[attach_invoice_to_processing_email]" value="0">
+										<label for="wp-small-business-attach-invoice-to-processing-email">
+											<input type="checkbox" id="wp-small-business-attach-invoice-to-processing-email" name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[attach_invoice_to_processing_email]" value="1" <?php checked((string) $invoice_settings['attach_invoice_to_processing_email'], '1'); ?>>
+											<?php echo esc_html__('Rechnung automatisch an Bestellbestätigung anhängen', 'wp-small-business'); ?>
+										</label>
+										<p class="description"><?php echo esc_html__('Gilt für die WooCommerce-E-Mail „In Bearbeitung“ an den Kunden.', 'wp-small-business'); ?></p>
+									</td>
+								</tr>
+								<tr>
+									<th scope="row"><label for="wp-small-business-credit-note-title"><?php echo esc_html__('Dokumententitel für Storno', 'wp-small-business'); ?></label></th>
+									<td>
+										<input type="text" id="wp-small-business-credit-note-title" class="regular-text wp-small-business-preview-field" name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[credit_note_title]" value="<?php echo esc_attr($invoice_settings['credit_note_title']); ?>">
+										<p class="description"><?php echo esc_html__('Kann über den Filter „wp_small_business_credit_note_title“ überschrieben werden.', 'wp-small-business'); ?></p>
+									</td>
+								</tr>
+								<tr>
+									<th scope="row"><?php echo esc_html__('E-Mail-Anhang für Erstattung', 'wp-small-business'); ?></th>
+									<td>
+										<input type="hidden" name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[attach_credit_note_to_refund_email]" value="0">
+										<label for="wp-small-business-attach-credit-note-to-refund-email">
+											<input type="checkbox" id="wp-small-business-attach-credit-note-to-refund-email" name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[attach_credit_note_to_refund_email]" value="1" <?php checked((string) $invoice_settings['attach_credit_note_to_refund_email'], '1'); ?>>
+											<?php echo esc_html__('Stornobeleg automatisch an Erstattungs-E-Mail anhängen', 'wp-small-business'); ?>
+										</label>
 									</td>
 								</tr>
 								<tr>

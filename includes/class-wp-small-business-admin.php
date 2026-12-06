@@ -8,6 +8,7 @@ if (!defined('ABSPATH')) {
 }
 
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-sales-overview.php';
+require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-sales-settings-page.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-invoice-settings-page.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-accounts-page.php';
 require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/admin/trait-wp-small-business-admin-expenses-page.php';
@@ -17,6 +18,7 @@ require_once WP_SMALL_BUSINESS_PLUGIN_DIR . 'includes/class-wp-small-business-ac
 
 class WP_Small_Business_Admin {
 	use WP_Small_Business_Admin_Sales_Overview_Trait;
+	use WP_Small_Business_Admin_Sales_Settings_Page_Trait;
 	use WP_Small_Business_Admin_Invoice_Settings_Page_Trait;
 	use WP_Small_Business_Admin_Accounts_Page_Trait;
 	use WP_Small_Business_Admin_Expenses_Page_Trait;
@@ -42,13 +44,6 @@ class WP_Small_Business_Admin {
 	 * @var string
 	 */
 	private $accounting_relevant_statuses_option_key = 'wp_small_business_accounting_relevant_order_statuses';
-
-	/**
-	 * Settings option key for zero-valued cancelled invoices.
-	 *
-	 * @var string
-	 */
-	private $cancelled_invoices_as_zero_option_key = 'wp_small_business_cancelled_invoices_as_zero';
 
 	/**
 	 * Settings option key for default income account for sales accounting.
@@ -105,6 +100,13 @@ class WP_Small_Business_Admin {
 	 * @var string
 	 */
 	private $order_invoice_counter_year_meta_key = '_wp_small_business_invoice_counter_year';
+
+	/**
+	 * One invoice PDF generation result per order and request.
+	 *
+	 * @var array<string, string|WP_Error>
+	 */
+	private static $invoice_pdf_generation_attempts = array();
 
 	/**
 	 * Order meta key for assigned income account.
@@ -166,6 +168,7 @@ class WP_Small_Business_Admin {
 		add_action('admin_post_wp_small_business_download_expenses_archive', array($this, 'handle_expenses_archive_download'));
 		add_action('admin_post_wp_small_business_export_euer_pdf', array($this, 'handle_export_euer_pdf'));
 		add_action('woocommerce_checkout_order_processed', array($this, 'ensure_invoice_number_for_order_id'));
+		add_filter('woocommerce_email_attachments', array($this, 'filter_woocommerce_email_attachments'), 10, 3);
 	}
 
 	/**
@@ -180,27 +183,27 @@ class WP_Small_Business_Admin {
 			__('WP Small Business', 'wp-small-business'),
 			$capability,
 			$menu_slug,
-			array($this, 'render_euer_page'),
+			array($this, 'render_journal_page'),
 			'dashicons-calculator',
 			56
 		);
 
 		add_submenu_page(
 			$menu_slug,
-			__('Bilanz', 'wp-small-business'),
-			__('Bilanz', 'wp-small-business'),
+			__('Journal', 'wp-small-business'),
+			__('Journal', 'wp-small-business'),
 			$capability,
 			$menu_slug,
-			array($this, 'render_euer_page')
+			array($this, 'render_journal_page')
 		);
 
 		add_submenu_page(
 			$menu_slug,
-			__('Journal', 'wp-small-business'),
-			__('Journal', 'wp-small-business'),
+			__('EÜR-Export', 'wp-small-business'),
+			__('EÜR-Export', 'wp-small-business'),
 			$capability,
-			'wp-small-business-journal',
-			array($this, 'render_journal_page')
+			'wp-small-business-euer-export',
+			array($this, 'render_euer_export_page')
 		);
 
 		add_submenu_page(
@@ -228,6 +231,15 @@ class WP_Small_Business_Admin {
 			$capability,
 			'wp-small-business-settings',
 			array($this, 'render_settings_page')
+		);
+
+		add_submenu_page(
+			null,
+			__('Legacy Journal', 'wp-small-business'),
+			__('Legacy Journal', 'wp-small-business'),
+			$capability,
+			'wp-small-business-journal',
+			array($this, 'render_legacy_journal_redirect')
 		);
 
 		add_submenu_page(
@@ -293,16 +305,6 @@ class WP_Small_Business_Admin {
 				'type'              => 'array',
 				'sanitize_callback' => array($this, 'sanitize_accounting_relevant_statuses_settings'),
 				'default'           => array(),
-			)
-		);
-
-		register_setting(
-			'wp_small_business_sales_settings_group',
-			$this->cancelled_invoices_as_zero_option_key,
-			array(
-				'type'              => 'boolean',
-				'sanitize_callback' => array($this, 'sanitize_cancelled_invoices_as_zero_setting'),
-				'default'           => false,
 			)
 		);
 
@@ -438,6 +440,9 @@ class WP_Small_Business_Admin {
 		if (isset($_POST['footer_text'])) {
 			$preview_settings['footer_text'] = sanitize_textarea_field((string) wp_unslash($_POST['footer_text']));
 		}
+		if (isset($_POST['invoice_title'])) {
+			$preview_settings['invoice_title'] = sanitize_text_field((string) wp_unslash($_POST['invoice_title']));
+		}
 
 		$template_content = $this->normalize_invoice_template_markup($template_content);
 		$template_engine  = new WP_Small_Business_Template_Engine();
@@ -506,24 +511,26 @@ class WP_Small_Business_Admin {
 			$this->redirect_sales_overview_with_notice('invalid_order');
 		}
 
-		$invoice_number = $this->ensure_invoice_number_for_order($order);
-		if ($invoice_number === '') {
-			$this->redirect_sales_overview_with_notice('numbering_failed');
+		$pdf_path = $this->get_or_create_invoice_pdf_path($order);
+		if (is_wp_error($pdf_path)) {
+			$this->log_invoice_download_error($order, $pdf_path);
+			$this->redirect_sales_overview_with_notice(
+				$pdf_path->get_error_code() === 'invoice_number_unavailable'
+					? 'numbering_failed'
+					: 'invoice_create_failed',
+				(string) $pdf_path->get_error_code()
+			);
 		}
 
-		$stored_pdf_path = $this->get_stored_invoice_pdf_path($order);
-		$pdf_content = $this->create_invoice_pdf_content($order, $invoice_number);
-		if (is_wp_error($pdf_content)) {
-			$this->redirect_sales_overview_with_notice('invoice_create_failed');
+		$refreshed_details = $this->get_order_invoice_pdf_details($order);
+		$download_result = (new WP_Small_Business_PDF_Exporter())->send_pdf_file(
+			(string) $pdf_path,
+			$this->get_invoice_download_filename($order, (string) $refreshed_details['number'])
+		);
+		if (is_wp_error($download_result)) {
+			$this->log_invoice_download_error($order, $download_result);
+			$this->redirect_sales_overview_with_notice('invoice_read_failed', (string) $download_result->get_error_code());
 		}
-
-		$save_result = $this->store_invoice_pdf($order, $invoice_number, $pdf_content);
-		if (is_wp_error($save_result)) {
-			$this->redirect_sales_overview_with_notice('invoice_store_failed');
-		}
-
-		$pdf_exporter = new WP_Small_Business_PDF_Exporter();
-		$pdf_exporter->send_pdf_download($pdf_content, $this->get_invoice_download_filename($order, $invoice_number));
 	}
 
 	/**
@@ -635,6 +642,14 @@ class WP_Small_Business_Admin {
 		}
 		$output['header_text'] = isset($input['header_text']) ? sanitize_textarea_field((string) $input['header_text']) : $current['header_text'];
 		$output['footer_text'] = isset($input['footer_text']) ? sanitize_textarea_field((string) $input['footer_text']) : $current['footer_text'];
+		$output['invoice_title'] = isset($input['invoice_title']) ? sanitize_text_field((string) $input['invoice_title']) : $current['invoice_title'];
+		$output['credit_note_title'] = isset($input['credit_note_title']) ? sanitize_text_field((string) $input['credit_note_title']) : $current['credit_note_title'];
+		$output['attach_invoice_to_processing_email'] = isset($input['attach_invoice_to_processing_email'])
+			? ((string) $input['attach_invoice_to_processing_email'] === '1' ? '1' : '0')
+			: $current['attach_invoice_to_processing_email'];
+		$output['attach_credit_note_to_refund_email'] = isset($input['attach_credit_note_to_refund_email'])
+			? ((string) $input['attach_credit_note_to_refund_email'] === '1' ? '1' : '0')
+			: $current['attach_credit_note_to_refund_email'];
 
 		return $output;
 	}
@@ -652,20 +667,25 @@ class WP_Small_Business_Admin {
 		$output   = array();
 
 		$output['number_format']      = isset($input['number_format']) ? sanitize_text_field((string) $input['number_format']) : $defaults['number_format'];
+		$output['credit_note_number_format'] = isset($input['credit_note_number_format']) ? sanitize_text_field((string) $input['credit_note_number_format']) : $defaults['credit_note_number_format'];
 		$output['date_format']        = isset($input['date_format']) ? sanitize_text_field((string) $input['date_format']) : $defaults['date_format'];
 		$output['sequence_padding']   = isset($input['sequence_padding']) ? (string) min(max(absint($input['sequence_padding']), 1), 12) : $defaults['sequence_padding'];
+		$output['credit_note_sequence_padding'] = isset($input['credit_note_sequence_padding']) ? (string) min(max(absint($input['credit_note_sequence_padding']), 1), 12) : $defaults['credit_note_sequence_padding'];
 		$output['counter_start_value'] = isset($input['counter_start_value']) ? (string) max(1, absint($input['counter_start_value'])) : $defaults['counter_start_value'];
 		$output['reset_yearly']       = isset($input['reset_yearly']) ? '1' : '0';
 
 		if ($output['number_format'] === '') {
 			$output['number_format'] = $defaults['number_format'];
 		}
+		if ($output['credit_note_number_format'] === '') {
+			$output['credit_note_number_format'] = $defaults['credit_note_number_format'];
+		}
 
 		if ($output['date_format'] === '') {
 			$output['date_format'] = $defaults['date_format'];
 		}
 
-		if ($this->is_invoice_counter_activated()) {
+		if ($this->is_invoice_counter_activated() || $this->is_credit_note_counter_activated()) {
 			$output['counter_start_value'] = isset($current['counter_start_value']) ? (string) max(1, absint($current['counter_start_value'])) : $defaults['counter_start_value'];
 			if (isset($input['counter_start_value']) && (string) $input['counter_start_value'] !== $output['counter_start_value']) {
 				add_settings_error(
@@ -677,12 +697,15 @@ class WP_Small_Business_Admin {
 			}
 		}
 
-		if ($output['reset_yearly'] === '1' && !$this->numbering_format_supports_yearly_reset($output)) {
+		if ($output['reset_yearly'] === '1' && (
+			!$this->numbering_format_supports_yearly_reset($output)
+			|| !WP_Small_Business_Number_Format::supports_yearly_reset($output, 'credit_note_number_format')
+		)) {
 			$output['reset_yearly'] = isset($current['reset_yearly']) ? (string) $current['reset_yearly'] : '0';
 			add_settings_error(
 				$this->invoice_numbering_option_key,
 				'counter_reset_requires_year',
-				__('Jahresneustart nicht gespeichert: Ergänzen Sie eine Jahreskennzeichnung ({YYYY}, {YY} oder {DATE} mit Jahr) im Rechnungsnummernformat.', 'wp-small-business'),
+				__('Jahresneustart nicht gespeichert: Ergänzen Sie eine Jahreskennzeichnung ({YYYY}, {YY} oder {DATE} mit Jahr) im Rechnungs- und Stornonummernformat.', 'wp-small-business'),
 				'error'
 			);
 		}
@@ -714,17 +737,6 @@ class WP_Small_Business_Admin {
 		}
 
 		return array_values($sanitized);
-	}
-
-	/**
-	 * Sanitizes the cancelled-invoice zero-balance setting.
-	 *
-	 * @param mixed $input Submitted checkbox value.
-	 *
-	 * @return bool
-	 */
-	public function sanitize_cancelled_invoices_as_zero_setting($input): bool {
-		return filter_var($input, FILTER_VALIDATE_BOOLEAN);
 	}
 
 	/**
@@ -792,14 +804,38 @@ class WP_Small_Business_Admin {
 			return;
 		}
 		$page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+		if ($page !== 'wp-small-business-settings') {
+			return;
+		}
+
+		$asset_base_url = plugin_dir_url(WP_SMALL_BUSINESS_PLUGIN_FILE) . 'assets/';
 		$settings_tab = isset($_GET['settings_tab']) ? sanitize_key(wp_unslash($_GET['settings_tab'])) : 'company';
-		if ($page !== 'wp-small-business-settings' || $settings_tab !== 'pdf') {
+
+		if ($settings_tab === 'company') {
+			wp_enqueue_script(
+				'wp-small-business-admin-iban-check',
+				$asset_base_url . 'js/admin-iban-check.js',
+				array(),
+				WP_SMALL_BUSINESS_VERSION,
+				true
+			);
+			wp_localize_script(
+				'wp-small-business-admin-iban-check',
+				'wpsbIban',
+				array(
+					'valid'   => __('✔ IBAN gültig', 'wp-small-business'),
+					'invalid' => __('✖ Ungültige IBAN (Prüfsumme/Format fehlerhaft)', 'wp-small-business'),
+				)
+			);
+			return;
+		}
+
+		if (!in_array($settings_tab, array('pdf', 'numbering'), true)) {
 			return;
 		}
 
 		wp_enqueue_media();
 
-		$asset_base_url      = plugin_dir_url(WP_SMALL_BUSINESS_PLUGIN_FILE) . 'assets/';
 		$invoice_settings    = $this->get_invoice_settings();
 		$numbering_settings  = $this->get_invoice_numbering_settings();
 		$templates           = $this->list_invoice_templates();
@@ -853,8 +889,8 @@ class WP_Small_Business_Admin {
 					'unitPrice'           => __('Einzelpreis', 'wp-small-business'),
 					'total'               => __('Gesamt', 'wp-small-business'),
 										'shipping'            => __('Versandkosten', 'wp-small-business'),
-					'previewSourceOrder'  => __('Vorschau basiert auf letztem WooCommerce-Verkauf.', 'wp-small-business'),
-					'previewSourceSample' => __('Vorschau basiert auf Beispieldaten (kein Verkauf gefunden).', 'wp-small-business'),
+					'previewSourceOrder'  => __('Vorschau basiert auf der zuletzt erstellten Rechnung.', 'wp-small-business'),
+					'previewSourceSample' => __('Vorschau basiert auf Beispieldaten (keine passende Rechnung gefunden).', 'wp-small-business'),
 					'previewPdfError'     => __('PDF-Vorschau konnte nicht geladen werden.', 'wp-small-business'),
 					'selectLogo'          => __('Logo auswählen', 'wp-small-business'),
 					'useLogo'             => __('Dieses Logo verwenden', 'wp-small-business'),
@@ -889,6 +925,27 @@ class WP_Small_Business_Admin {
 		}
 
 		return wp_parse_args($saved, $this->get_default_invoice_numbering_settings());
+	}
+
+	/**
+	 * Formats dates shown in invoice and credit-note documents.
+	 *
+	 * @param int|null $timestamp Unix timestamp.
+	 *
+	 * @return string
+	 */
+	public function format_invoice_document_date($timestamp = null) {
+		$numbering   = $this->get_invoice_numbering_settings();
+		$date_format = trim((string) $numbering['date_format']);
+
+		if ($date_format === '') {
+			$date_format = trim((string) get_option('date_format'));
+		}
+		if ($date_format === '') {
+			$date_format = 'Y-m-d';
+		}
+
+		return wp_date($date_format, $timestamp === null ? null : (int) $timestamp);
 	}
 
 	/**
@@ -960,35 +1017,12 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
-	 * Returns whether cancelled invoices are to be shown as zero in accounting.
-	 *
-	 * @return bool
-	 */
-	public function should_cancelled_invoices_be_zero(): bool {
-		return (bool) get_option($this->cancelled_invoices_as_zero_option_key, false);
-	}
-
-	/**
 	 * Returns the configured default income account ID for sales accounting.
 	 *
 	 * @return int
 	 */
 	public function get_sales_default_income_account_id(): int {
-		$stored = absint(get_option($this->sales_default_income_account_option_key, 0));
-		if ($stored > 0) {
-			$account = $this->get_accounts_store()->get_account_by_id($stored);
-			if (is_array($account) && (int) $account['is_active'] === 1 && $this->is_income_account_type((string) $account['account_type'])) {
-				return $stored;
-			}
-		}
-
-		foreach ($this->get_accounts_store()->get_accounts_for_select(true) as $account) {
-			if ($this->is_income_account_type((string) $account['account_type'])) {
-				return (int) $account['id'];
-			}
-		}
-
-		return 0;
+		return (new WP_Small_Business_Sales_Account_Resolver($this->get_accounts_store()))->get_default_account_id();
 	}
 
 	/**
@@ -1057,21 +1091,6 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
-	 * Returns whether an order has the WooCommerce cancelled status.
-	 *
-	 * @param WC_Order|object $order WooCommerce order object.
-	 *
-	 * @return bool
-	 */
-	public function is_order_cancelled($order): bool {
-		if (!is_object($order) || !method_exists($order, 'get_status')) {
-			return false;
-		}
-
-		return sanitize_key((string) $order->get_status()) === 'cancelled';
-	}
-
-	/**
 	 * Returns default invoice settings.
 	 *
 	 * @return array<string, string>
@@ -1094,6 +1113,10 @@ class WP_Small_Business_Admin {
 			'sort_code' => '',
 			'header_text'     => __('Vielen Dank für Ihren Einkauf!', 'wp-small-business'),
 			'footer_text'     => __('Zahlbar innerhalb von 14 Tagen ohne Abzug.', 'wp-small-business'),
+			'invoice_title' => 'Rechnung',
+			'credit_note_title' => 'Storno',
+			'attach_invoice_to_processing_email' => '0',
+			'attach_credit_note_to_refund_email' => '0',
 		);
 	}
 
@@ -1105,8 +1128,10 @@ class WP_Small_Business_Admin {
 	private function get_default_invoice_numbering_settings() {
 		return array(
 			'number_format'      => 'RE-{YYYY}-{MM}-{SEQ}',
+			'credit_note_number_format' => 'ST{YYYY}-{SEQ}',
 			'date_format'        => 'Ymd',
 			'sequence_padding'   => '6',
+			'credit_note_sequence_padding' => '4',
 			'counter_start_value'=> '1',
 			'reset_yearly'       => '0',
 		);
@@ -1336,18 +1361,28 @@ class WP_Small_Business_Admin {
 		$settings = $this->get_invoice_settings();
 
 		return array(
-			'logo_url'      => $settings['logo_url'],
-			'logo_width'    => $settings['logo_width'],
-			'logo_height'   => $settings['logo_height'],
-			'header_text'   => $settings['header_text'],
-			'footer_text'   => $settings['footer_text'],
-			'company_name'  => $settings['company_name'],
-			'company_lines' => $settings['company_lines'],
+			'logo_url'          => $settings['logo_url'],
+			'logo_width'        => $settings['logo_width'],
+			'logo_height'       => $settings['logo_height'],
+			'header_text'       => $settings['header_text'],
+			'footer_text'       => $settings['footer_text'],
+			'invoice_title'     => $settings['invoice_title'],
+			'company_name'      => $settings['company_name'],
+			'company_lines'     => $settings['company_lines'],
+			'bank_account_name' => $settings['bank_account_name'],
+			'bank_name'         => $settings['bank_name'],
+			'iban'              => $settings['iban'],
+			'bic'               => $settings['bic'],
+			'account_number'    => $settings['account_number'],
+			'sort_code'         => $settings['sort_code'],
 		);
 	}
 
 	/**
-	 * Creates preview data from latest WooCommerce order or fallback sample data.
+	 * Creates preview data from the latest suitable issued invoice.
+	 *
+	 * Invoice recency is based on the persisted invoice issue timestamp, with the
+	 * order creation timestamp as a legacy fallback and order ID as tie-breaker.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -1357,7 +1392,7 @@ class WP_Small_Business_Admin {
 		$sample    = array(
 			'source'         => 'sample',
 			'invoice_number' => $this->generate_invoice_number($numbering, $sequence),
-			'date'           => wp_date(get_option('date_format')),
+			'date'           => $this->format_invoice_document_date(),
 			'customer_name'  => 'Max Mustermann',
 			'customer_lines' => array('Musterweg 12', '10115 Berlin'),
 			'items'          => array(
@@ -1378,26 +1413,8 @@ class WP_Small_Business_Admin {
 			'grand_total'    => '79,00 â‚¬',
 		);
 
-		if (!function_exists('wc_get_orders')) {
-			return $sample;
-		}
-
-		$orders = wc_get_orders(
-			array(
-				'limit'   => 1,
-				'orderby' => 'date',
-				'order'   => 'DESC',
-				'return'  => 'objects',
-				'type'    => 'shop_order',
-			)
-		);
-
-		if (empty($orders)) {
-			return $sample;
-		}
-
-		$order = $orders[0];
-		if (!is_object($order) || !method_exists($order, 'get_items') || !method_exists($order, 'get_id')) {
+		$order = $this->get_latest_invoice_preview_order();
+		if (!$order) {
 			return $sample;
 		}
 
@@ -1435,27 +1452,105 @@ class WP_Small_Business_Admin {
 			$customer_name = __('Kunde/Kundin', 'wp-small-business');
 		}
 
-		$customer_lines = $this->build_customer_address_lines(
-			method_exists($order, 'get_billing_address_1') ? trim((string) $order->get_billing_address_1()) : '',
-			method_exists($order, 'get_billing_address_2') ? trim((string) $order->get_billing_address_2()) : '',
-			method_exists($order, 'get_billing_postcode') ? trim((string) $order->get_billing_postcode()) : '',
-			method_exists($order, 'get_billing_city') ? trim((string) $order->get_billing_city()) : '',
-			method_exists($order, 'get_billing_country') ? trim((string) $order->get_billing_country()) : ''
-		);
-
-		$order_date = method_exists($order, 'get_date_created') ? $order->get_date_created() : null;
-		$timestamp  = is_object($order_date) && method_exists($order_date, 'getTimestamp') ? (int) $order_date->getTimestamp() : time();
+		$customer_lines = $this->build_customer_address_lines_from_order($order);
+		$timestamp      = $this->get_invoice_order_sort_timestamp($order);
 
 		return array(
 			'source'         => 'woocommerce',
-			'invoice_number' => $this->generate_invoice_number($numbering, $sequence, $timestamp),
-			'date'           => wp_date(get_option('date_format'), $timestamp),
+			'invoice_number' => trim((string) $order->get_meta($this->order_invoice_number_meta_key, true)),
+			'date'           => $this->format_invoice_document_date($timestamp),
 			'customer_name'  => $customer_name,
 			'customer_lines' => empty($customer_lines) ? $sample['customer_lines'] : array_values($customer_lines),
 			'items'          => $items,
 			'shipping_total' => method_exists($order, 'get_shipping_total') && (float) $order->get_shipping_total() > 0 ? $this->format_price((float) $order->get_shipping_total()) : '',
 			'grand_total'    => $this->format_price(method_exists($order, 'get_total') ? (float) $order->get_total() : 0),
 		);
+	}
+
+	/**
+	 * Resolves the newest persisted invoice whose order still has invoice lines.
+	 *
+	 * The Order API is queried by persisted invoice-number metadata. IDs are
+	 * reloaded through wc_get_order() so preview address data is read from the
+	 * current WooCommerce order instead of a previously prepared document.
+	 *
+	 * @return WC_Order|object|null
+	 */
+	private function get_latest_invoice_preview_order() {
+		if (!function_exists('wc_get_orders') || !function_exists('wc_get_order')) {
+			return null;
+		}
+
+		$order_ids = wc_get_orders(
+			array(
+				'limit'      => -1,
+				'orderby'    => 'date',
+				'order'      => 'DESC',
+				'return'     => 'ids',
+				'type'       => 'shop_order',
+				'meta_key'   => $this->order_invoice_number_meta_key,
+			)
+		);
+
+		$orders = array();
+		foreach (is_array($order_ids) ? $order_ids : array() as $order_id) {
+			$order = wc_get_order(absint($order_id));
+			if (!is_object($order) || !method_exists($order, 'get_items') || !method_exists($order, 'get_meta')) {
+				continue;
+			}
+
+			$invoice_number = trim((string) $order->get_meta($this->order_invoice_number_meta_key, true));
+			if ($invoice_number === '' || empty($order->get_items())) {
+				continue;
+			}
+
+			$orders[] = $order;
+		}
+
+		usort(
+			$orders,
+			function ($left, $right) {
+				$left_timestamp  = $this->get_invoice_order_sort_timestamp($left);
+				$right_timestamp = $this->get_invoice_order_sort_timestamp($right);
+				if ($left_timestamp !== $right_timestamp) {
+					return $left_timestamp > $right_timestamp ? -1 : 1;
+				}
+
+				$left_id  = method_exists($left, 'get_id') ? (int) $left->get_id() : 0;
+				$right_id = method_exists($right, 'get_id') ? (int) $right->get_id() : 0;
+				if ($left_id === $right_id) {
+					return 0;
+				}
+
+				return $left_id > $right_id ? -1 : 1;
+			}
+		);
+
+		return isset($orders[0]) ? $orders[0] : null;
+	}
+
+	/**
+	 * Returns the persisted invoice timestamp or the order-date legacy fallback.
+	 *
+	 * @param WC_Order|object $order WooCommerce order.
+	 *
+	 * @return int
+	 */
+	private function get_invoice_order_sort_timestamp($order) {
+		$issued_at = is_object($order) && method_exists($order, 'get_meta')
+			? (int) $order->get_meta($this->order_invoice_issued_at_meta_key, true)
+			: 0;
+		if ($issued_at > 0) {
+			return $issued_at;
+		}
+
+		$order_date = is_object($order) && method_exists($order, 'get_date_created')
+			? $order->get_date_created()
+			: null;
+
+		return is_object($order_date) && method_exists($order_date, 'getTimestamp')
+			? (int) $order_date->getTimestamp()
+			: 0;
 	}
 
 	/**
@@ -1469,8 +1564,8 @@ class WP_Small_Business_Admin {
 		$settings    = wp_parse_args($settings_overrides, $this->get_invoice_preview_settings());
 		$preview     = $this->get_invoice_preview_data();
 		$source_hint = $preview['source'] === 'woocommerce'
-			? __('Vorschau basiert auf letztem WooCommerce-Verkauf.', 'wp-small-business')
-			: __('Vorschau basiert auf Beispieldaten (kein Verkauf gefunden).', 'wp-small-business');
+			? __('Vorschau basiert auf der zuletzt erstellten Rechnung.', 'wp-small-business')
+			: __('Vorschau basiert auf Beispieldaten (keine passende Rechnung gefunden).', 'wp-small-business');
 		$logo_url    = (string) $settings['logo_url'];
 		if ($logo_url === '') {
 			$logo_url = $this->get_preview_logo_placeholder_data_uri();
@@ -1479,11 +1574,17 @@ class WP_Small_Business_Admin {
 		return array(
 			'company_name'       => (string) $settings['company_name'],
 			'company_lines_html' => $this->lines_to_html((string) $settings['company_lines']),
+			'bank_account_name'  => (string) $settings['bank_account_name'],
+			'bank_name'          => (string) $settings['bank_name'],
+			'iban'               => (string) $settings['iban'],
+			'bic'                => (string) $settings['bic'],
+			'account_number'     => (string) $settings['account_number'],
+			'sort_code'          => (string) $settings['sort_code'],
 			'logo_url'           => $logo_url,
 			'logo_width'         => (int) $settings['logo_width'],
 			'logo_height'        => (int) $settings['logo_height'],
 			'has_logo'           => true,
-			'invoice_label'      => __('Rechnung', 'wp-small-business'),
+			'invoice_label'      => $this->get_invoice_document_title($settings),
 			'date_label'         => __('Datum', 'wp-small-business'),
 			'bill_to_label'      => __('Rechnung an', 'wp-small-business'),
 			'item_label'         => __('Position', 'wp-small-business'),
@@ -1656,6 +1757,44 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
+	 * Builds normalized customer address lines from a WooCommerce order.
+	 *
+	 * @param WC_Order|object $order WooCommerce order.
+	 *
+	 * @return array<int, string>
+	 */
+	private function build_customer_address_lines_from_order($order) {
+		if (!is_object($order)) {
+			return array();
+		}
+
+		return $this->build_customer_address_lines(
+			method_exists($order, 'get_billing_address_1') ? (string) $order->get_billing_address_1() : '',
+			method_exists($order, 'get_billing_address_2') ? (string) $order->get_billing_address_2() : '',
+			method_exists($order, 'get_billing_postcode') ? (string) $order->get_billing_postcode() : '',
+			method_exists($order, 'get_billing_city') ? (string) $order->get_billing_city() : '',
+			method_exists($order, 'get_billing_country') ? (string) $order->get_billing_country() : ''
+		);
+	}
+
+	/**
+	 * Builds the shared, rendered billing address for invoice document types.
+	 *
+	 * @param WC_Order|object $order WooCommerce order.
+	 *
+	 * @return string
+	 */
+	public function build_customer_address_html_from_order($order) {
+		$customer_lines = $this->build_customer_address_lines_from_order($order);
+
+		return $this->customer_lines_to_html_from_array(
+			empty($customer_lines)
+				? array(__('Keine Adresse hinterlegt', 'wp-small-business'))
+				: array_values($customer_lines)
+		);
+	}
+
+	/**
 	 * Converts plain multiline text into escaped <br>-joined HTML.
 	 *
 	 * @param string $text Input text.
@@ -1750,21 +1889,13 @@ class WP_Small_Business_Admin {
 	 * @return string
 	 */
 	private function generate_invoice_number($settings, $sequence, $timestamp = null) {
-		$timestamp = $timestamp ? (int) $timestamp : time();
-		$padding   = isset($settings['sequence_padding']) ? max(1, (int) $settings['sequence_padding']) : 6;
-		$format    = isset($settings['number_format']) && $settings['number_format'] !== '' ? $settings['number_format'] : 'RE-{YYYY}-{MM}-{SEQ}';
-		$date_fmt  = isset($settings['date_format']) && $settings['date_format'] !== '' ? $settings['date_format'] : 'Ymd';
-
-		$replacements = array(
-			'{DATE}' => wp_date($date_fmt, $timestamp),
-			'{YYYY}' => wp_date('Y', $timestamp),
-			'{YY}'   => wp_date('y', $timestamp),
-			'{MM}'   => wp_date('m', $timestamp),
-			'{DD}'   => wp_date('d', $timestamp),
-			'{SEQ}'  => str_pad((string) $sequence, $padding, '0', STR_PAD_LEFT),
+		return WP_Small_Business_Number_Format::format(
+			$settings,
+			'number_format',
+			(int) $sequence,
+			$timestamp ? (int) $timestamp : time(),
+			'RE-{YYYY}-{MM}-{SEQ}'
 		);
-
-		return strtr($format, $replacements);
 	}
 
 	/**
@@ -1784,6 +1915,20 @@ class WP_Small_Business_Admin {
 		}
 
 		return number_format_i18n($amount, 2) . ' â‚¬';
+	}
+
+	/**
+	 * Returns the configurable invoice title.
+	 *
+	 * @param array<string, string> $settings Invoice settings.
+	 * @param WC_Order|object|null  $order    Optional WooCommerce order.
+	 *
+	 * @return string
+	 */
+	private function get_invoice_document_title($settings, $order = null) {
+		$title = isset($settings['invoice_title']) ? trim((string) $settings['invoice_title']) : '';
+		$title = $title !== '' ? $title : __('Rechnung', 'wp-small-business');
+		return (string) apply_filters('wp_small_business_invoice_title', $title, $order);
 	}
 
 	/**
@@ -1822,6 +1967,8 @@ class WP_Small_Business_Admin {
 		if (!is_object($order) || !method_exists($order, 'get_id')) {
 			return '';
 		}
+
+		(new WP_Small_Business_Sales_Account_Resolver($this->get_accounts_store()))->ensure_order_account_id($order);
 
 		$invoice_number = trim((string) $order->get_meta($this->order_invoice_number_meta_key, true));
 		if ($invoice_number !== '') {
@@ -1957,6 +2104,16 @@ class WP_Small_Business_Admin {
 	}
 
 	/**
+	 * Checks whether the independent credit-note counter has been activated.
+	 *
+	 * @return bool
+	 */
+	private function is_credit_note_counter_activated() {
+		$state = get_option('wp_small_business_credit_note_counter_state', array());
+		return is_array($state) && isset($state['activated']) && $state['activated'] === '1';
+	}
+
+	/**
 	 * Checks whether generated invoice number already exists.
 	 *
 	 * @param string $invoice_number Candidate invoice number.
@@ -1989,14 +2146,217 @@ class WP_Small_Business_Admin {
 	 * @return bool
 	 */
 	private function numbering_format_supports_yearly_reset($settings) {
-		$format = isset($settings['number_format']) ? (string) $settings['number_format'] : '';
-		$date_format = isset($settings['date_format']) ? (string) $settings['date_format'] : '';
+		return WP_Small_Business_Number_Format::supports_yearly_reset($settings);
+	}
 
-		if (strpos($format, '{YYYY}') !== false || strpos($format, '{YY}') !== false) {
-			return true;
+	/**
+	 * Attaches the persisted or newly generated invoice to processing-order emails.
+	 *
+	 * @param array<int, string> $attachments Existing email attachments.
+	 * @param string             $email_id    WooCommerce email identifier.
+	 * @param WC_Order|mixed     $object      WooCommerce order object.
+	 *
+	 * @return array<int, string>
+	 */
+	public function filter_woocommerce_email_attachments($attachments, $email_id, $object) {
+		$attachments = is_array($attachments) ? $attachments : array();
+		$settings = $this->get_invoice_settings();
+		if (
+			(string) $email_id !== 'customer_processing_order'
+			|| (string) $settings['attach_invoice_to_processing_email'] !== '1'
+			|| !class_exists('WC_Order', false)
+			|| !($object instanceof WC_Order)
+		) {
+			return $attachments;
 		}
 
-		return strpos($format, '{DATE}') !== false && (strpos($date_format, 'Y') !== false || strpos($date_format, 'y') !== false);
+		try {
+			$pdf_path = $this->get_or_create_invoice_pdf_path($object);
+		} catch (Throwable $exception) {
+			$this->log_invoice_email_error(
+				$object,
+				'exception',
+				$exception->getMessage()
+			);
+			return $attachments;
+		}
+
+		if (is_wp_error($pdf_path)) {
+			$this->log_invoice_email_error(
+				$object,
+				$pdf_path->get_error_code(),
+				$pdf_path->get_error_message()
+			);
+			return $attachments;
+		}
+		if (!$this->is_readable_invoice_pdf($pdf_path)) {
+			$this->log_invoice_email_error(
+				$object,
+				'invoice_pdf_unreadable',
+				__('Das erzeugte Rechnungs-PDF fehlt oder ist nicht lesbar.', 'wp-small-business')
+			);
+			return $attachments;
+		}
+
+		if (!in_array($pdf_path, $attachments, true)) {
+			$attachments[] = $pdf_path;
+		}
+
+		return $attachments;
+	}
+
+	/**
+	 * Returns an existing invoice file or generates and stores it once.
+	 *
+	 * @param WC_Order $order WooCommerce order.
+	 *
+	 * @return string|WP_Error
+	 */
+	public function get_or_create_invoice_pdf_path($order) {
+		$stored_path = $this->get_stored_invoice_pdf_path($order);
+		if ($this->is_readable_invoice_pdf($stored_path)) {
+			return $stored_path;
+		}
+		$order_id = is_object($order) && method_exists($order, 'get_id') ? (int) $order->get_id() : 0;
+		$attempt_key = $order_id > 0 ? (string) $order_id : spl_object_hash($order);
+		if (isset(self::$invoice_pdf_generation_attempts[$attempt_key])) {
+			return self::$invoice_pdf_generation_attempts[$attempt_key];
+		}
+
+		try {
+			$invoice_number = $this->ensure_invoice_number_for_order($order);
+			if ($invoice_number === '') {
+				$result = new WP_Error('invoice_number_unavailable', __('Rechnungsnummer konnte nicht ermittelt werden.', 'wp-small-business'));
+			} else {
+				$pdf_content = $this->create_invoice_pdf_content($order, $invoice_number);
+				if (is_wp_error($pdf_content)) {
+					$result = $pdf_content;
+				} else {
+					$store_result = $this->store_invoice_pdf($order, $invoice_number, $pdf_content);
+					if (is_wp_error($store_result)) {
+						$result = $store_result;
+					} else {
+						$result = $this->get_stored_invoice_pdf_path($order);
+						if (!$this->is_readable_invoice_pdf($result)) {
+							$result = new WP_Error('invoice_pdf_unreadable', __('Das erzeugte Rechnungs-PDF fehlt oder ist nicht lesbar.', 'wp-small-business'));
+						}
+					}
+				}
+			}
+		} catch (Throwable $exception) {
+			$result = new WP_Error(
+				'invoice_generation_exception',
+				sprintf(
+					__('PDF-Rechnung konnte nicht erzeugt werden: %s', 'wp-small-business'),
+					$exception->getMessage()
+				)
+			);
+		}
+
+		self::$invoice_pdf_generation_attempts[$attempt_key] = $result;
+		return $result;
+	}
+
+	/**
+	 * Checks that an invoice path points to a readable, non-empty PDF file.
+	 *
+	 * @param string $path Candidate file path.
+	 *
+	 * @return bool
+	 */
+	private function is_readable_invoice_pdf($path) {
+		return is_string($path)
+			&& $path !== ''
+			&& is_file($path)
+			&& is_readable($path)
+			&& (int) filesize($path) > 0;
+	}
+
+	/**
+	 * Returns invoice metadata and the verified stored PDF state for an order.
+	 *
+	 * @param WC_Order|object $order WooCommerce order.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function get_order_invoice_pdf_details($order) {
+		$number = '';
+		$issued_at = 0;
+		$path = '';
+		$relative_path = '';
+
+		if (is_object($order) && method_exists($order, 'get_meta')) {
+			$this->ensure_invoice_storage_dir();
+			$number = trim((string) $order->get_meta($this->order_invoice_number_meta_key, true));
+			$issued_at = (int) $order->get_meta($this->order_invoice_issued_at_meta_key, true);
+			$relative_path = trim((string) $order->get_meta($this->order_invoice_pdf_meta_key, true));
+			$path = $this->get_stored_invoice_pdf_path($order);
+		}
+
+		return array(
+			'number' => $number,
+			'issued_at' => $issued_at,
+			'path' => $path,
+			'relative_path' => $relative_path,
+			'exists' => $this->is_readable_invoice_pdf($path),
+		);
+	}
+
+	/**
+	 * Logs protected invoice download failures.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param WP_Error $error Error.
+	 */
+	private function log_invoice_download_error($order, $error) {
+		$logger = function_exists('wc_get_logger') ? wc_get_logger() : null;
+		$message = sprintf(
+			__('Rechnungs-PDF konnte für Bestellung #%1$d nicht bereitgestellt werden (%2$s): %3$s', 'wp-small-business'),
+			(int) $order->get_id(),
+			(string) $error->get_error_code(),
+			(string) $error->get_error_message()
+		);
+		if (is_object($logger) && method_exists($logger, 'error')) {
+			$logger->error(
+				$message,
+				array(
+					'source' => 'wp-small-business',
+					'order_id' => (int) $order->get_id(),
+				)
+			);
+		}
+
+		error_log($message);
+	}
+
+	/**
+	 * Logs non-fatal invoice attachment failures to WooCommerce.
+	 *
+	 * @param WC_Order $order   WooCommerce order.
+	 * @param string   $code    Failure code.
+	 * @param string   $message Failure message.
+	 */
+	private function log_invoice_email_error($order, $code, $message) {
+		$log_message = sprintf(
+			__('Rechnungs-PDF konnte nicht an Bestellbestätigung #%1$s angehängt werden (%2$s): %3$s', 'wp-small-business'),
+			(string) $order->get_id(),
+			(string) $code,
+			(string) $message
+		);
+		error_log($log_message);
+
+		$logger = function_exists('wc_get_logger') ? wc_get_logger() : null;
+		if (!is_object($logger) || !method_exists($logger, 'error')) {
+			return;
+		}
+
+		$logger->error(
+			$log_message,
+			array(
+				'source' => 'wp-small-business',
+				'order_id' => (int) $order->get_id(),
+			)
+		);
 	}
 
 	/**
@@ -2039,14 +2399,25 @@ class WP_Small_Business_Admin {
 	 * @return string|WP_Error
 	 */
 	private function create_invoice_pdf_content($order, $invoice_number) {
-		$template = $this->get_active_invoice_template();
-		if (!isset($template['content']) || trim((string) $template['content']) === '') {
-			return new WP_Error('invoice_template_missing', __('Kein gÃ¼ltiges Rechnungstemplate gefunden.', 'wp-small-business'));
-		}
-
 		$context = $this->build_invoice_context_for_order($order, $invoice_number);
 		if (is_wp_error($context)) {
 			return $context;
+		}
+
+		return $this->render_invoice_template_pdf($context);
+	}
+
+	/**
+	 * Renders the configured invoice template from an arbitrary document context.
+	 *
+	 * @param array<string, mixed> $context Template context.
+	 *
+	 * @return string|WP_Error
+	 */
+	public function render_invoice_template_pdf($context) {
+		$template = $this->get_active_invoice_template();
+		if (!isset($template['content']) || trim((string) $template['content']) === '') {
+			return new WP_Error('invoice_template_missing', __('Kein gültiges Rechnungstemplate gefunden.', 'wp-small-business'));
 		}
 
 		$template['content'] = $this->normalize_invoice_template_markup((string) $template['content']);
@@ -2056,6 +2427,66 @@ class WP_Small_Business_Admin {
 
 		$pdf_exporter = new WP_Small_Business_PDF_Exporter();
 		return $pdf_exporter->render_html($html);
+	}
+
+	/**
+	 * Returns settings required to render a credit-note context.
+	 *
+	 * @return array<string, string>
+	 */
+	public function get_credit_note_document_settings() {
+		return $this->get_invoice_settings();
+	}
+
+	/**
+	 * Formats a monetary amount using the existing invoice formatter.
+	 *
+	 * @param float $amount Amount.
+	 *
+	 * @return string
+	 */
+	public function format_invoice_document_price($amount) {
+		return $this->format_price((float) $amount);
+	}
+
+	/**
+	 * Stores a rendered document in the protected invoice directory.
+	 *
+	 * @param string $filename Relative filename.
+	 * @param string $content  PDF content.
+	 *
+	 * @return string|WP_Error
+	 */
+	public function store_invoice_document_file($filename, $content) {
+		$filename = sanitize_file_name((string) $filename);
+		if ($filename === '' || !is_string($content) || $content === '') {
+			return new WP_Error('invoice_document_invalid', __('Der PDF-Beleg ist ungültig.', 'wp-small-business'));
+		}
+		if (!$this->ensure_invoice_storage_dir()) {
+			return new WP_Error('invoice_storage_unavailable', __('Sicherer Rechnungs-Speicherordner ist nicht verfügbar oder nicht beschreibbar.', 'wp-small-business'));
+		}
+		$full_path = trailingslashit($this->get_invoice_storage_dir()) . $filename;
+		if (file_put_contents($full_path, $content) === false || !is_readable($full_path)) {
+			return new WP_Error('invoice_storage_failed', __('PDF-Beleg konnte nicht gespeichert oder gelesen werden.', 'wp-small-business'));
+		}
+		return $filename;
+	}
+
+	/**
+	 * Resolves a relative protected document path.
+	 *
+	 * @param string $relative_path Relative filename.
+	 *
+	 * @return string
+	 */
+	public function get_invoice_document_full_path($relative_path) {
+		$relative_path = ltrim(wp_normalize_path((string) $relative_path), '/');
+		if ($relative_path === '' || strpos($relative_path, '..') !== false) {
+			return '';
+		}
+		$base_dir = wp_normalize_path(trailingslashit($this->get_invoice_storage_dir()));
+		$full_path = wp_normalize_path($base_dir . $relative_path);
+		return strpos($full_path, $base_dir) === 0 ? $full_path : '';
 	}
 
 	/**
@@ -2071,18 +2502,49 @@ class WP_Small_Business_Admin {
 		if (!$this->ensure_invoice_storage_dir()) {
 			return new WP_Error('invoice_storage_unavailable', __('Sicherer Rechnungs-Speicherordner konnte nicht erstellt werden.', 'wp-small-business'));
 		}
+		$storage_dir = $this->get_invoice_storage_dir();
+		if (!is_writable($storage_dir)) {
+			return new WP_Error('invoice_storage_unavailable', __('Der sichere Rechnungs-Speicherordner ist nicht beschreibbar.', 'wp-small-business'));
+		}
+		if (!is_string($pdf_content) || $pdf_content === '') {
+			return new WP_Error('pdf_render_failed', __('Das erzeugte PDF ist leer.', 'wp-small-business'));
+		}
 
-		$order_id  = (int) $order->get_id();
-		$hash_part = function_exists('wp_hash') ? substr((string) wp_hash($invoice_number . '|' . $order_id), 0, 12) : substr(md5($invoice_number . '|' . $order_id), 0, 12); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_md5
-		$filename  = sprintf('invoice-%1$d-%2$s.pdf', $order_id, $hash_part);
-		$full_path = trailingslashit($this->get_invoice_storage_dir()) . $filename;
+		$order_id = (int) $order->get_id();
+		$filename = is_object($order) && method_exists($order, 'get_meta')
+			? trim((string) $order->get_meta($this->order_invoice_pdf_meta_key, true))
+			: '';
+		$full_path = '';
+		if ($filename !== '') {
+			$full_path = $this->get_stored_invoice_pdf_path($order);
+			if ($full_path === '') {
+				return new WP_Error('invoice_storage_invalid_path', __('Der gespeicherte Pfad der Rechnungs-PDF ist ungültig oder liegt außerhalb des sicheren Speicherverzeichnisses.', 'wp-small-business'));
+			}
+		} else {
+			$hash_part = function_exists('wp_hash') ? substr((string) wp_hash($invoice_number . '|' . $order_id), 0, 12) : substr(md5($invoice_number . '|' . $order_id), 0, 12); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_md5
+			$filename  = sprintf('invoice-%1$d-%2$s.pdf', $order_id, $hash_part);
+			$full_path = trailingslashit($storage_dir) . $filename;
+		}
 
-		if (file_put_contents($full_path, $pdf_content) === false) {
-			return new WP_Error('invoice_storage_failed', __('Rechnungs-PDF konnte nicht gespeichert werden.', 'wp-small-business'));
+		$target_dir = dirname($full_path);
+		if (!is_dir($target_dir) && !wp_mkdir_p($target_dir)) {
+			return new WP_Error('invoice_storage_unavailable', __('Das Zielverzeichnis der Rechnungs-PDF konnte nicht erstellt werden.', 'wp-small-business'));
+		}
+		if (!is_writable($target_dir)) {
+			return new WP_Error('invoice_storage_unavailable', __('Das Zielverzeichnis der Rechnungs-PDF ist nicht beschreibbar.', 'wp-small-business'));
+		}
+
+		if (file_put_contents($full_path, $pdf_content) === false || !$this->is_readable_invoice_pdf($full_path)) {
+			return new WP_Error('invoice_storage_failed', __('Rechnungs-PDF konnte nicht im Zielverzeichnis gespeichert oder lesbar gemacht werden.', 'wp-small-business'));
 		}
 
 		$order->update_meta_data($this->order_invoice_pdf_meta_key, $filename);
 		$order->save();
+
+		$stored_path = $this->get_stored_invoice_pdf_path($order);
+		if (!$this->is_readable_invoice_pdf($stored_path)) {
+			return new WP_Error('invoice_pdf_unreadable', __('Das gespeicherte Rechnungs-PDF ist nicht lesbar.', 'wp-small-business'));
+		}
 
 		return true;
 	}
@@ -2116,14 +2578,6 @@ class WP_Small_Business_Admin {
 			$customer_name = __('Kunde/Kundin', 'wp-small-business');
 		}
 
-		$customer_lines = $this->build_customer_address_lines(
-			method_exists($order, 'get_billing_address_1') ? trim((string) $order->get_billing_address_1()) : '',
-			method_exists($order, 'get_billing_address_2') ? trim((string) $order->get_billing_address_2()) : '',
-			method_exists($order, 'get_billing_postcode') ? trim((string) $order->get_billing_postcode()) : '',
-			method_exists($order, 'get_billing_city') ? trim((string) $order->get_billing_city()) : '',
-			method_exists($order, 'get_billing_country') ? trim((string) $order->get_billing_country()) : ''
-		);
-
 		$items = array();
 		foreach ($order->get_items() as $item) {
 			if (!is_object($item) || !method_exists($item, 'get_name')) {
@@ -2149,11 +2603,17 @@ class WP_Small_Business_Admin {
 		return array(
 			'company_name'        => (string) $settings['company_name'],
 			'company_lines_html'  => $this->lines_to_html((string) $settings['company_lines']),
+			'bank_account_name'   => (string) $settings['bank_account_name'],
+			'bank_name'           => (string) $settings['bank_name'],
+			'iban'                => (string) $settings['iban'],
+			'bic'                 => (string) $settings['bic'],
+			'account_number'      => (string) $settings['account_number'],
+			'sort_code'           => (string) $settings['sort_code'],
 			'logo_url'            => (string) $settings['logo_url'],
 			'logo_width'          => (int) $settings['logo_width'],
 			'logo_height'         => (int) $settings['logo_height'],
 			'has_logo'            => !empty($settings['logo_url']),
-			'invoice_label'       => __('Rechnung', 'wp-small-business'),
+			'invoice_label'       => $this->get_invoice_document_title($settings, $order),
 			'date_label'          => __('Datum', 'wp-small-business'),
 			'bill_to_label'       => __('Rechnung an', 'wp-small-business'),
 			'item_label'          => __('Position', 'wp-small-business'),
@@ -2162,9 +2622,9 @@ class WP_Small_Business_Admin {
 			'total_label'         => __('Gesamt', 'wp-small-business'),
 			'shipping_label'     => __('Versandkosten', 'wp-small-business'),
 			'invoice_number'      => (string) $invoice_number,
-			'date'                => wp_date(get_option('date_format'), $timestamp),
+			'date'                => $this->format_invoice_document_date($timestamp),
 			'customer_name'       => $customer_name,
-			'customer_lines_html' => $this->customer_lines_to_html_from_array(empty($customer_lines) ? array(__('Keine Adresse hinterlegt', 'wp-small-business')) : array_values($customer_lines)),
+			'customer_lines_html' => $this->build_customer_address_html_from_order($order),
 			'header_text_html'    => nl2br(esc_html((string) $settings['header_text'])),
 			'footer_text_html'    => nl2br(esc_html((string) $settings['footer_text'])),
 			'items'               => $items,
@@ -2198,6 +2658,9 @@ class WP_Small_Business_Admin {
 		if (!is_dir($dir) && !wp_mkdir_p($dir)) {
 			return false;
 		}
+		if (!is_writable($dir)) {
+			return false;
+		}
 
 		$index_file = trailingslashit($dir) . 'index.php';
 		if (!file_exists($index_file)) {
@@ -2225,7 +2688,7 @@ class WP_Small_Business_Admin {
 	 *
 	 * @return string
 	 */
-	private function get_invoice_download_filename($order, $invoice_number) {
+	public function get_invoice_download_filename($order, $invoice_number) {
 		$order_number = method_exists($order, 'get_order_number') ? (string) $order->get_order_number() : (string) $order->get_id();
 		return sprintf(
 			'%1$s-%2$s.pdf',
@@ -2313,8 +2776,13 @@ class WP_Small_Business_Admin {
 			wp_die(esc_html__('Keine Berechtigung für diese Seite.', 'wp-small-business'));
 		}
 
-		$allowed_tabs = array('company', 'pdf', 'accounts', 'depreciation');
+		$allowed_tabs = array('company', 'pdf', 'numbering', 'accounts', 'depreciation', 'sales-invoices');
 		$settings_tab = isset($_GET['settings_tab']) ? sanitize_key(wp_unslash($_GET['settings_tab'])) : 'company';
+		$pdf_tab = isset($_GET['pdf_tab']) ? sanitize_key(wp_unslash($_GET['pdf_tab'])) : '';
+		if ($settings_tab === 'pdf' && $pdf_tab === 'numbering') {
+			wp_safe_redirect($this->get_settings_page_url('numbering'));
+			exit;
+		}
 		if (!in_array($settings_tab, $allowed_tabs, true)) {
 			$settings_tab = 'company';
 		}
@@ -2325,15 +2793,20 @@ class WP_Small_Business_Admin {
 			<nav class="nav-tab-wrapper">
 				<a href="<?php echo esc_url($this->get_settings_page_url('company')); ?>" class="nav-tab <?php echo $settings_tab === 'company' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Firma', 'wp-small-business'); ?></a>
 				<a href="<?php echo esc_url($this->get_settings_page_url('pdf')); ?>" class="nav-tab <?php echo $settings_tab === 'pdf' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('PDF-Rechnung', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url($this->get_settings_page_url('numbering')); ?>" class="nav-tab <?php echo $settings_tab === 'numbering' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Nummernkreise', 'wp-small-business'); ?></a>
 				<a href="<?php echo esc_url($this->get_settings_page_url('accounts')); ?>" class="nav-tab <?php echo $settings_tab === 'accounts' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Kontenverwaltung', 'wp-small-business'); ?></a>
-				<a href="<?php echo esc_url($this->get_settings_page_url('depreciation')); ?>" class="nav-tab <?php echo $settings_tab === 'depreciation' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Abschreibungen', 'wp-small-business'); ?></a>
+				<a href="<?php echo esc_url($this->get_settings_page_url('sales-invoices')); ?>" class="nav-tab <?php echo $settings_tab === 'sales-invoices' ? 'nav-tab-active' : ''; ?>"><?php echo esc_html__('Ausgangsrechnungen', 'wp-small-business'); ?></a>
 			</nav>
 
 			<?php
 			if ($settings_tab === 'pdf') {
 				$this->render_invoice_settings_page(true);
+			} elseif ($settings_tab === 'numbering') {
+				$this->render_invoice_settings_page(true, 'numbering');
 			} elseif ($settings_tab === 'accounts') {
 				$this->render_accounts_page(true);
+			} elseif ($settings_tab === 'sales-invoices') {
+				$this->render_sales_settings_page();
 			} elseif ($settings_tab === 'depreciation') {
 				$this->render_depreciation_settings_page();
 			} else {
@@ -2387,12 +2860,6 @@ class WP_Small_Business_Admin {
 						<input name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[company_name]" type="text" id="wp-small-business-company-name" class="regular-text" value="<?php echo esc_attr($invoice_settings['company_name']); ?>">
 					</td>
 				</tr>
-				<?php foreach (array('bank_account_name' => __('Kontoinhaber', 'wp-small-business'), 'bank_name' => __('Bankname', 'wp-small-business'), 'iban' => 'IBAN', 'bic' => 'BIC', 'account_number' => __('Kontonummer', 'wp-small-business'), 'sort_code' => __('Bankleitzahl / Sort Code', 'wp-small-business')) as $field => $label) : ?>
-				<tr>
-					<th scope="row"><label for="wp-small-business-<?php echo esc_attr($field); ?>"><?php echo esc_html($label); ?></label></th>
-					<td><input name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[<?php echo esc_attr($field); ?>]" type="text" id="wp-small-business-<?php echo esc_attr($field); ?>" class="regular-text" value="<?php echo esc_attr($invoice_settings[$field]); ?>"></td>
-				</tr>
-				<?php endforeach; ?>
 				<tr>
 					<th scope="row"><label for="wp-small-business-company-lines"><?php echo esc_html__('Firmenanschrift', 'wp-small-business'); ?></label></th>
 					<td>
@@ -2406,12 +2873,24 @@ class WP_Small_Business_Admin {
 >
     <?php echo esc_html__('Daten aus WooCommerce übernehmen', 'wp-small-business'); ?>
 </button>
-						<p class="description"><?php echo esc_html__('Diese Angaben werden in PDF-Rechnungen und EÜR-PDF-Auswertungen verwendet.', 'wp-small-business'); ?></p>
-						<button type="button" class="button" id="wp-small-business-import-woocommerce-bank" data-bank="<?php echo esc_attr(wp_json_encode($woocommerce_bank_data)); ?>"><?php echo esc_html__('Bankdaten aus WooCommerce übernehmen', 'wp-small-business'); ?></button>
-						<p id="wp-small-business-bank-import-notice" class="description" role="status" aria-live="polite"></p>
 					</td>
 				</tr>
-			</table>
+				<?php foreach (array('bank_account_name' => __('Kontoinhaber', 'wp-small-business'), 'bank_name' => __('Bankname', 'wp-small-business'), 'iban' => 'IBAN', 'bic' => 'BIC', 'account_number' => __('Kontonummer', 'wp-small-business'), 'sort_code' => __('Bankleitzahl / Sort Code', 'wp-small-business')) as $field => $label) : ?>
+				<tr>
+					<th scope="row"><label for="wp-small-business-<?php echo esc_attr($field); ?>"><?php echo esc_html($label); ?></label></th>
+					<td><input name="<?php echo esc_attr($this->invoice_settings_option_key); ?>[<?php echo esc_attr($field); ?>]" type="text" id="wp-small-business-<?php echo esc_attr($field); ?>" class="regular-text" value="<?php echo esc_attr($invoice_settings[$field]); ?>"></td>
+				</tr>
+				<?php endforeach; ?>
+				<tr>
+					<td></td>
+					<td>
+						<p class="description"><?php echo esc_html__('Diese Angaben werden in PDF-Rechnungen und EÜR-PDF-Auswertungen und E-Rechnung verwendet.', 'wp-small-business'); ?></p>
+						<button type="button" class="button" style="margin-top:12px;" id="wp-small-business-import-woocommerce-bank" data-bank="<?php echo esc_attr(wp_json_encode($woocommerce_bank_data)); ?>"><?php echo esc_html__('Bankdaten aus WooCommerce übernehmen', 'wp-small-business'); ?></button>
+							<p id="wp-small-business-bank-import-notice" class="description" role="status" aria-live="polite"></p>
+					</td>
+				</tr>
+			
+					</table>
 			<?php submit_button(__('Einstellungen speichern', 'wp-small-business')); ?>
 		</form>
 
@@ -2456,41 +2935,31 @@ class WP_Small_Business_Admin {
 		<?php
 	}
 
+	
+
 	/**
-	 * Renders depreciation settings subsection.
+	 * Redirect legacy journal slug to the new default page.
 	 */
-	private function render_depreciation_settings_page() {
-		$gwg_threshold = $this->get_gwg_threshold_net();
-		?>
-		<h2><?php echo esc_html__('Abschreibungen', 'wp-small-business'); ?></h2>
-		<p><?php echo esc_html__('Konfiguration der Abschreibungsgrundlagen. Derzeit wird nur die GWG-Grenze gepflegt; Abschreibungslogik wird in einem späteren Schritt ergänzt.', 'wp-small-business'); ?></p>
-		<?php settings_errors($this->gwg_threshold_option_key); ?>
-		<?php
-		if (isset($_GET['settings-updated']) && sanitize_text_field(wp_unslash($_GET['settings-updated'])) === 'true') {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Einstellungen gespeichert.', 'wp-small-business') . '</p></div>';
+	public function render_legacy_journal_redirect() {
+		$args = array('page' => 'wp-small-business');
+		$keys = array(
+			'journal_start',
+			'journal_end',
+			'journal_type',
+			'journal_status',
+			'journal_account',
+			'journal_search',
+			'journal_page',
+		);
+
+		foreach ($keys as $key) {
+			if (isset($_GET[$key])) {
+				$args[$key] = sanitize_text_field(wp_unslash($_GET[$key]));
+			}
 		}
-		?>
-		<form method="post" action="options.php">
-			<?php settings_fields('wp_small_business_depreciation_settings_group'); ?>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row"><label for="wp-small-business-gwg-threshold"><?php echo esc_html__('GWG-Grenze (netto)', 'wp-small-business'); ?></label></th>
-					<td>
-						<input
-							type="text"
-							id="wp-small-business-gwg-threshold"
-							name="<?php echo esc_attr($this->gwg_threshold_option_key); ?>"
-							value="<?php echo esc_attr(number_format_i18n($gwg_threshold, 2)); ?>"
-							class="regular-text"
-							inputmode="decimal"
-						>
-						<p class="description"><?php echo esc_html__('Aktuell 2026/Deutschland: 800,00 € netto. Dieser Wert kann angepasst werden, sobald sich die gesetzlichen Rahmenbedingungen ändern.', 'wp-small-business'); ?></p>
-					</td>
-				</tr>
-			</table>
-			<?php submit_button(__('Einstellungen speichern', 'wp-small-business')); ?>
-		</form>
-		<?php
+
+		wp_safe_redirect(add_query_arg($args, admin_url('admin.php')));
+		exit;
 	}
 
 	/**
@@ -2498,6 +2967,10 @@ class WP_Small_Business_Admin {
 	 */
 	public function render_legacy_pdf_settings_redirect() {
 		$pdf_tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'settings';
+		if ($pdf_tab === 'numbering') {
+			wp_safe_redirect($this->get_settings_page_url('numbering'));
+			exit;
+		}
 		wp_safe_redirect($this->get_settings_page_url('pdf', array('pdf_tab' => $pdf_tab)));
 		exit;
 	}

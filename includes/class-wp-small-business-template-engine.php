@@ -23,7 +23,7 @@ class WP_Small_Business_Template_Engine {
 	 */
 	public function render($template, $context) {
 		$output = (string) $template;
-
+  
 		$output = preg_replace_callback(
 			'/\{\{#([\w.]+)\}\}([\s\S]*?)\{\{\/\1\}\}/',
 			function ($matches) use ($context) {

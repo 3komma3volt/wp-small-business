@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
 }
 
 class WP_Small_Business_Expenses_Store {
-	private $schema_version = '3';
+	private $schema_version = '4';
 	private $schema_version_option_key = 'wp_small_business_expenses_schema_version';
 
 	public function get_expenses_table_name() {
@@ -80,6 +80,7 @@ class WP_Small_Business_Expenses_Store {
 				gross_amount decimal(14,2) NOT NULL,
 				is_cancelled tinyint(1) unsigned NOT NULL DEFAULT 0,
 				status varchar(20) NOT NULL DEFAULT 'unpaid',
+				payment_date date NULL,
 				attachment_path varchar(500) NULL,
 				attachment_original_name varchar(255) NOT NULL DEFAULT '',
 				attachment_mime varchar(100) NOT NULL DEFAULT '',
@@ -883,6 +884,7 @@ class WP_Small_Business_Expenses_Store {
 			'gross_amount' => (float) $data['gross_amount'],
 			'is_cancelled' => !empty($data['is_cancelled']) ? 1 : 0,
 			'status' => (string) $data['status'],
+			'payment_date' => !empty($data['payment_date']) ? (string) $data['payment_date'] : null,
 			'attachment_path' => isset($data['attachment_path']) ? (string) $data['attachment_path'] : null,
 			'attachment_original_name' => isset($data['attachment_original_name']) ? (string) $data['attachment_original_name'] : '',
 			'attachment_mime' => isset($data['attachment_mime']) ? (string) $data['attachment_mime'] : '',

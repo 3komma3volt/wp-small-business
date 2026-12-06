@@ -108,6 +108,7 @@
 		settings.company_lines = getFieldValue(root, '#wp-small-business-company-lines', settings.company_lines || '');
 		settings.header_text = getFieldValue(root, '#wp-small-business-header-text', settings.header_text || '');
 		settings.footer_text = getFieldValue(root, '#wp-small-business-footer-text', settings.footer_text || '');
+		settings.invoice_title = getFieldValue(root, '#wp-small-business-invoice-title', settings.invoice_title || 'Rechnung');
 
 		var previewData = config.previewData || {};
 		var i18n = config.i18n || {};
@@ -121,11 +122,17 @@
 		return {
 			company_name: settings.company_name || '',
 			company_lines_html: nl2br(settings.company_lines || ''),
+			bank_account_name: settings.bank_account_name || '',
+			bank_name: settings.bank_name || '',
+			iban: settings.iban || '',
+			bic: settings.bic || '',
+			account_number: settings.account_number || '',
+			sort_code: settings.sort_code || '',
 			logo_url: effectiveLogoUrl,
 			logo_width: parseInt(settings.logo_width || '180', 10) || 180,
 			logo_height: parseInt(settings.logo_height || '72', 10) || 72,
 			has_logo: !!effectiveLogoUrl,
-			invoice_label: i18n.invoice || 'Rechnung',
+			invoice_label: settings.invoice_title || i18n.invoice || 'Rechnung',
 			date_label: i18n.date || 'Datum',
 			bill_to_label: i18n.billTo || 'Rechnung an',
 			item_label: i18n.item || 'Position',
@@ -159,6 +166,7 @@
 		payload.set('company_lines', getFieldValue(document, '#wp-small-business-company-lines', defaults.company_lines || ''));
 		payload.set('header_text', getFieldValue(document, '#wp-small-business-header-text', defaults.header_text || ''));
 		payload.set('footer_text', getFieldValue(document, '#wp-small-business-footer-text', defaults.footer_text || ''));
+		payload.set('invoice_title', getFieldValue(document, '#wp-small-business-invoice-title', defaults.invoice_title || 'Rechnung'));
 		return payload;
 	}
 
@@ -276,6 +284,20 @@
 		});
 
 		sampleElement.textContent = rendered;
+
+		var creditSample = document.getElementById('wp-small-business-credit-note-numbering-sample');
+		if (!creditSample) {
+			return;
+		}
+		var creditPadding = parseInt(getFieldValue(document, '#wp-small-business-credit-note-sequence-padding', (config.numbering && config.numbering.credit_note_sequence_padding) || '4'), 10);
+		if (Number.isNaN(creditPadding) || creditPadding < 1) {
+			creditPadding = 4;
+		}
+		var creditFormat = getFieldValue(document, '#wp-small-business-credit-note-number-format', (config.numbering && config.numbering.credit_note_number_format) || 'ST{YYYY}-{SEQ}');
+		replacements['{SEQ}'] = String(sequence).padStart(creditPadding, '0');
+		creditSample.textContent = String(creditFormat || '').replace(/\{DATE\}|\{YYYY\}|\{YY\}|\{MM\}|\{DD\}|\{SEQ\}/g, function (token) {
+			return replacements[token] || token;
+		});
 	}
 
 	function initLogoMediaPicker(config, scheduleRender) {

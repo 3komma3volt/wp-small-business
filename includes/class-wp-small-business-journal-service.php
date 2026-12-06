@@ -8,8 +8,6 @@ if (!defined('ABSPATH')) {
 }
 
 class WP_Small_Business_Journal_Service {
-	private $income_account_option_key = 'wp_small_business_sales_default_income_account_id';
-	private $order_income_account_meta_key = '_wp_small_business_income_account_id';
 	private $order_invoice_number_meta_key = '_wp_small_business_invoice_number';
 	private $order_invoice_issued_at_meta_key = '_wp_small_business_invoice_issued_at';
 
@@ -70,8 +68,15 @@ class WP_Small_Business_Journal_Service {
 			array_filter(
 				$rows,
 				function ($row) use ($status, $account_id, $search) {
-					if ($status !== 'all' && sanitize_key($row['status']) !== $status) {
-						return false;
+					if ($status !== 'all') {
+						$row_status = sanitize_key($row['status']);
+						$payment_status = isset($row['payment_status']) ? sanitize_key($row['payment_status']) : '';
+						$is_payment_filter = in_array($status, array('paid', 'unpaid'), true);
+						$effective_payment_status = $payment_status !== '' ? $payment_status : $row_status;
+						$status_matches = $row_status === $status || ($status === 'cancelled' && $row_status === 'wc-cancelled');
+						if (($is_payment_filter && $effective_payment_status !== $status) || (!$is_payment_filter && !$status_matches)) {
+							return false;
+						}
 					}
 					if ($account_id > 0 && (int) $row['account_id'] !== $account_id) {
 						return false;
@@ -129,8 +134,8 @@ class WP_Small_Business_Journal_Service {
 			return array('rows' => $rows, 'data_gaps' => $data_gaps);
 		}
 
-		$default_income_account_id = absint(get_option($this->income_account_option_key, 0));
 		$accounts_store = new WP_Small_Business_Accounts_Store();
+		$account_resolver = new WP_Small_Business_Sales_Account_Resolver($accounts_store);
 
 		if ($include_sales) {
 			$result = $this->get_woocommerce_orders('shop_order');
@@ -148,12 +153,24 @@ class WP_Small_Business_Journal_Service {
 					continue;
 				}
 
-				$account_id = $this->get_order_account_id($order, $default_income_account_id);
+				$account_id = $account_resolver->get_order_account_id($order);
 				$account = $account_id > 0 ? $accounts_store->get_account_by_id($account_id) : null;
 				$gross_cents = $this->amount_to_cents($order->get_total());
 				$vat_cents = $this->amount_to_cents($order->get_total_tax());
 				$invoice_number = trim((string) $order->get_meta($this->order_invoice_number_meta_key, true));
 				$order_number = method_exists($order, 'get_order_number') ? (string) $order->get_order_number() : (string) $order->get_id();
+				$order_status = sanitize_key($order->get_status());
+				$payment_data = $this->get_order_payment_data($order);
+				if (
+					in_array($order_status, array('refunded', 'cancelled'), true)
+					&& method_exists($order, 'get_refunds')
+					&& empty($order->get_refunds())
+				) {
+					$data_gaps[] = sprintf(
+						__('Bestellung %s ist storniert oder erstattet, besitzt aber keine WooCommerce-Erstattung; keine zusätzliche Buchung wurde erzeugt.', 'wp-small-business'),
+						$order_number
+					);
+				}
 
 				$rows[] = $this->build_row(
 					'sale-' . (int) $order->get_id(),
@@ -168,12 +185,21 @@ class WP_Small_Business_Journal_Service {
 					$gross_cents - $vat_cents,
 					$vat_cents,
 					$gross_cents,
-					$this->get_order_edit_url($order)
+					$this->get_order_edit_url($order),
+					array(
+						'payment_status' => $payment_data['status'],
+						'payment_date' => $payment_data['date'],
+					)
 				);
 			}
 		}
 
 		if ($include_refunds) {
+			$credit_note_numbers = new WP_Small_Business_Credit_Note_Number_Service();
+			$credit_note_pdfs = new WP_Small_Business_Credit_Note_PDF_Service(
+				new WP_Small_Business_Admin(),
+				$credit_note_numbers
+			);
 			$result = $this->get_woocommerce_orders('shop_order_refund');
 			$data_gaps = array_merge($data_gaps, $result['data_gaps']);
 			foreach ($result['orders'] as $refund) {
@@ -191,20 +217,31 @@ class WP_Small_Business_Journal_Service {
 				}
 
 				$parent_id = method_exists($refund, 'get_parent_id') ? (int) $refund->get_parent_id() : 0;
-				$account_id = $default_income_account_id;
+				$account_id = $account_resolver->get_default_account_id();
 				$parent_number = (string) $parent_id;
+				$parent_invoice_number = '';
 				$edit_url = '';
 				if ($parent_id > 0 && function_exists('wc_get_order')) {
 					$parent = wc_get_order($parent_id);
 					if (is_object($parent)) {
-						$account_id = $this->get_order_account_id($parent, $default_income_account_id);
+						$account_id = $account_resolver->get_order_account_id($parent);
 						$parent_number = method_exists($parent, 'get_order_number') ? (string) $parent->get_order_number() : (string) $parent_id;
+						$parent_invoice_number = trim((string) $parent->get_meta($this->order_invoice_number_meta_key, true));
 						$edit_url = $this->get_order_edit_url($parent);
 					}
 				}
 				$account = $account_id > 0 ? $accounts_store->get_account_by_id($account_id) : null;
 				$gross_cents = abs($this->amount_to_cents(method_exists($refund, 'get_amount') ? $refund->get_amount() : 0));
 				$vat_cents = abs($this->amount_to_cents(method_exists($refund, 'get_total_tax') ? $refund->get_total_tax() : 0));
+				$credit_note_number = $credit_note_numbers->ensure_refund_number($refund);
+				if (is_wp_error($credit_note_number)) {
+					$data_gaps[] = sprintf(
+						__('Rückerstattung %1$s konnte nicht nummeriert werden: %2$s', 'wp-small-business'),
+						(string) $refund->get_id(),
+						$credit_note_number->get_error_message()
+					);
+					$credit_note_number = (string) $refund->get_id();
+				}
 
 				$rows[] = $this->build_row(
 					'refund-' . (int) $refund->get_id(),
@@ -212,15 +249,46 @@ class WP_Small_Business_Journal_Service {
 					'refund',
 					'refund',
 					(int) $refund->get_id(),
-					(string) $refund->get_id(),
-					sprintf(__('Rückerstattung zu Bestellung %s', 'wp-small-business'), $parent_number),
+					(string) $credit_note_number,
+					sprintf(
+						__('Stornobeleg zu %1$s (Bestellung %2$s)', 'wp-small-business'),
+						$parent_invoice_number !== '' ? $parent_invoice_number : $parent_number,
+						(string) $parent_id
+					),
 					$account_id,
 					$this->account_label($account),
 					-($gross_cents - $vat_cents),
 					-$vat_cents,
 					-$gross_cents,
-					$edit_url
+					$credit_note_pdfs->get_admin_download_url($refund)
 				);
+			}
+
+			$deleted_refunds = get_option('wp_small_business_deleted_credit_notes', array());
+			if (is_array($deleted_refunds)) {
+				foreach ($deleted_refunds as $deleted_number => $deleted) {
+					$date = isset($deleted['date']) ? (string) $deleted['date'] : '';
+					if ($date === '' || $date < $start_date || $date > $end_date) {
+						continue;
+					}
+					$gross_cents = $this->amount_to_cents(isset($deleted['gross']) ? $deleted['gross'] : 0);
+					$vat_cents = $this->amount_to_cents(isset($deleted['vat']) ? $deleted['vat'] : 0);
+					$rows[] = $this->build_row(
+						'refund-deleted-' . (string) $deleted_number,
+						$date,
+						'refund',
+						'deleted',
+						isset($deleted['refund_id']) ? (int) $deleted['refund_id'] : 0,
+						(string) $deleted_number,
+						__('Gelöschter Stornobeleg; Nummer bleibt gesperrt und PDF wurde nicht verändert.', 'wp-small-business'),
+						$account_resolver->get_default_account_id(),
+						'',
+						-($gross_cents - $vat_cents),
+						-$vat_cents,
+						-$gross_cents,
+						''
+					);
+				}
 			}
 		}
 
@@ -282,6 +350,7 @@ class WP_Small_Business_Journal_Service {
 				e.supplier_invoice_id,
 				e.description,
 				e.status,
+				e.payment_date,
 				e.is_cancelled,
 				e.account_id,
 				e.net_amount,
@@ -381,15 +450,19 @@ class WP_Small_Business_Journal_Service {
 				$net_cents,
 				$vat_cents,
 				$gross_cents,
-				$this->get_expense_edit_url((int) $record['expense_id'])
+				$this->get_expense_edit_url((int) $record['expense_id']),
+				array(
+					'payment_status' => $status,
+					'payment_date' => isset($record['payment_date']) ? (string) $record['payment_date'] : '',
+				)
 			);
 		}
 
 		return array('rows' => $rows, 'data_gaps' => $data_gaps);
 	}
 
-	private function build_row($key, $date, $type, $status, $source_id, $number, $description, $account_id, $account_label, $net_cents, $vat_cents, $gross_cents, $edit_url) {
-		return array(
+	private function build_row($key, $date, $type, $status, $source_id, $number, $description, $account_id, $account_label, $net_cents, $vat_cents, $gross_cents, $edit_url, $metadata = array()) {
+		$row = array(
 			'key' => (string) $key,
 			'date' => (string) $date,
 			'type' => (string) $type,
@@ -407,6 +480,8 @@ class WP_Small_Business_Journal_Service {
 			'gross' => $this->cents_to_decimal($gross_cents),
 			'edit_url' => (string) $edit_url,
 		);
+
+		return is_array($metadata) ? array_merge($row, $metadata) : $row;
 	}
 
 	private function compare_rows($left, $right) {
@@ -437,13 +512,24 @@ class WP_Small_Business_Journal_Service {
 		return $this->date_object_to_date(method_exists($order, 'get_date_created') ? $order->get_date_created() : null);
 	}
 
-	private function date_object_to_date($date) {
-		return is_object($date) && method_exists($date, 'getTimestamp') ? wp_date('Y-m-d', (int) $date->getTimestamp()) : '';
+	private function get_order_payment_data($order) {
+		$date_paid = method_exists($order, 'get_date_paid') ? $order->get_date_paid() : null;
+		if (!is_object($date_paid) || !method_exists($date_paid, 'getTimestamp')) {
+			return array(
+				'status' => 'unpaid',
+				'date' => '',
+			);
+		}
+
+		$timestamp = (int) $date_paid->getTimestamp();
+		return array(
+			'status' => $timestamp > 0 ? 'paid' : 'unpaid',
+			'date' => $timestamp > 0 ? gmdate('Y-m-d', $timestamp) : '',
+		);
 	}
 
-	private function get_order_account_id($order, $default_id) {
-		$assigned_id = method_exists($order, 'get_meta') ? absint($order->get_meta($this->order_income_account_meta_key, true)) : 0;
-		return $assigned_id > 0 ? $assigned_id : (int) $default_id;
+	private function date_object_to_date($date) {
+		return is_object($date) && method_exists($date, 'getTimestamp') ? wp_date('Y-m-d', (int) $date->getTimestamp()) : '';
 	}
 
 	private function get_order_edit_url($order) {

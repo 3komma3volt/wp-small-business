@@ -81,6 +81,27 @@ class WP_Small_Business_PDF_Exporter {
 	}
 
 	/**
+	 * Streams an existing PDF file as a secure download response.
+	 *
+	 * @param string $path     Readable PDF path.
+	 * @param string $filename Download filename.
+	 */
+	public function send_pdf_file($path, $filename) {
+		if (!is_string($path) || !is_file($path) || !is_readable($path) || (int) filesize($path) < 1) {
+			return new WP_Error('pdf_file_unreadable', __('Das gespeicherte PDF ist nicht lesbar.', 'wp-small-business'));
+		}
+
+		nocache_headers();
+		header('Content-Type: application/pdf');
+		header('Content-Disposition: attachment; filename="' . sanitize_file_name($filename) . '"');
+		header('Content-Length: ' . (int) filesize($path));
+		header('Content-Transfer-Encoding: binary');
+		header('X-Content-Type-Options: nosniff');
+		readfile($path); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		exit;
+	}
+
+	/**
 	 * Ensures Dompdf class is available.
 	 *
 	 * @return bool

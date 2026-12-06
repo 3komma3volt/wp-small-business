@@ -349,6 +349,57 @@ class Test_WP_Small_Business_Expenses_Store extends WP_UnitTestCase {
 		$this->assertSame(100.0, (float) $result['gross_amount']);
 	}
 
+	public function test_paid_expense_requires_payment_date() {
+		$admin = new WP_Small_Business_Admin();
+		$method = new ReflectionMethod($admin, 'validate_expense_payload');
+		$method->setAccessible(true);
+		$result = $method->invoke(
+			$admin,
+			array(
+				'document_date' => '2026-12-02',
+				'account_id' => $this->account_id,
+				'input_vat_account_id' => 0,
+				'output_vat_account_id' => 0,
+				'supplier_invoice_id' => 'PAYMENT-DATE-TEST',
+				'description' => 'Bezahlter Test',
+				'amount' => '119,00',
+				'vat_mode' => 'gross',
+				'vat_rate' => '19',
+				'status' => 'paid',
+				'payment_date' => '',
+			),
+			0
+		);
+
+		$this->assertInstanceOf(WP_Error::class, $result);
+	}
+
+	public function test_paid_expense_accepts_and_returns_payment_date() {
+		$admin = new WP_Small_Business_Admin();
+		$method = new ReflectionMethod($admin, 'validate_expense_payload');
+		$method->setAccessible(true);
+		$result = $method->invoke(
+			$admin,
+			array(
+				'document_date' => '2026-12-02',
+				'account_id' => $this->account_id,
+				'input_vat_account_id' => 0,
+				'output_vat_account_id' => 0,
+				'supplier_invoice_id' => 'PAYMENT-DATE-TEST',
+				'description' => 'Bezahlter Test',
+				'amount' => '119,00',
+				'vat_mode' => 'gross',
+				'vat_rate' => '19',
+				'status' => 'paid',
+				'payment_date' => '2026-12-05',
+			),
+			0
+		);
+
+		$this->assertNotInstanceOf(WP_Error::class, $result);
+		$this->assertSame('2026-12-05', $result['payment_date']);
+	}
+
 	public function test_upload_error_is_rejected() {
 		$admin = new WP_Small_Business_Admin();
 		$method = new ReflectionMethod($admin, 'prepare_expense_upload');
@@ -502,7 +553,37 @@ class Test_WP_Small_Business_Expenses_Store extends WP_UnitTestCase {
 		$this->assertSame(119.0, (float) $result['expenses']['totals']['expense_gross']);
 	}
 
-	public function test_euer_counts_only_immediate_share_and_excludes_depreciation_share() {
+	public function test_euer_marks_orders_without_payment_date_as_data_gaps_without_counting_them() {
+		if (!function_exists('wc_create_order') || !class_exists('WC_DateTime')) {
+			$this->markTestSkipped('WooCommerce order helpers are not available.');
+		}
+
+		$unpaid_order = wc_create_order();
+		$unpaid_order->set_date_created(new WC_DateTime('2026-12-10 12:00:00'));
+		$unpaid_order->set_date_paid(null);
+		$unpaid_order->set_status('pending');
+		$unpaid_order->set_total(119);
+		$unpaid_order->save();
+
+		$result = (new WP_Small_Business_Euer_Service())->prepare('2026-12-01', '2026-12-31');
+		$gap_text = implode("\n", $result['data_gaps']);
+
+		$this->assertSame(0.0, (float) $result['totals']['income_gross']);
+		$this->assertEmpty($result['sales']['rows']);
+		$this->assertStringContainsString((string) $unpaid_order->get_order_number(), $gap_text);
+		$this->assertStringContainsString(wc_get_order_status_name('wc-pending'), $gap_text);
+		$this->assertStringContainsString('kein verlässliches WooCommerce-Zahlungsdatum', $gap_text);
+
+		$admin = new WP_Small_Business_Admin();
+		$method = new ReflectionMethod($admin, 'build_euer_pdf_html');
+		$method->setAccessible(true);
+		$html = $method->invoke($admin, $result);
+		$this->assertStringContainsString('kein verlässliches WooCommerce-Zahlungsdatum', $html);
+
+		$unpaid_order->delete(true);
+	}
+
+	public function test_euer_counts_immediate_and_depreciation_shares_without_duplication() {
 		$data = $this->payload(119.0);
 		$data['allocations'] = $this->mixed_allocations();
 		$this->store->insert_expense($data);
@@ -512,10 +593,103 @@ class Test_WP_Small_Business_Expenses_Store extends WP_UnitTestCase {
 
 		$this->assertNotInstanceOf(WP_Error::class, $result);
 		$this->assertCount(1, $result['expenses']['rows']);
-		$this->assertSame(40.0, (float) $result['expenses']['totals']['expense_net']);
+		$this->assertCount(1, $result['expenses']['depreciation_rows']);
+		$this->assertSame(42.5, (float) $result['expenses']['totals']['expense_net']);
 		$this->assertSame(8.0, (float) $result['expenses']['totals']['expense_vat']);
-		$this->assertSame(48.0, (float) $result['expenses']['totals']['expense_gross']);
-		$this->assertNotEmpty($result['data_gaps']);
+		$this->assertSame(50.5, (float) $result['expenses']['totals']['expense_gross']);
+		$this->assertSame(2.5, (float) $result['expenses']['totals']['depreciation_expense']);
+		$this->assertEmpty($result['data_gaps']);
+	}
+
+	public function test_euer_depreciation_uses_touched_months_without_proration() {
+		$data = $this->payload(119.0);
+		$data['allocations'] = $this->mixed_allocations();
+		$data['allocations'][1]['useful_life_months'] = 3;
+		$data['allocations'][1]['depreciable_amount'] = '60,00';
+		$data['allocations'][1]['depreciation_start_date'] = '2026-12-15';
+		$this->store->insert_expense($data);
+
+		$service = new WP_Small_Business_Euer_Service();
+		$boundary = $service->prepare('2026-12-16', '2027-01-14');
+		$outside_months = $service->prepare('2027-03-01', '2027-11-30');
+
+		$this->assertSame(array('2026-12-15', '2027-01-15'), array_column($boundary['expenses']['depreciation_rows'], 'date'));
+		$this->assertSame(40.0, (float) $boundary['expenses']['totals']['depreciation_expense']);
+		$this->assertCount(0, $outside_months['expenses']['depreciation_rows']);
+		$this->assertSame(0.0, (float) $outside_months['expenses']['totals']['depreciation_expense']);
+	}
+
+	public function test_euer_assigns_remainder_cent_to_last_depreciation_month() {
+		$data = $this->payload(119.0);
+		$data['allocations'] = array(
+			array(
+				'allocation_type' => 'depreciation',
+				'description' => 'Vollständige Abschreibung',
+				'account_id' => $this->account_id,
+				'input_vat_account_id' => 0,
+				'output_vat_account_id' => 0,
+				'net_amount' => '100,00',
+				'vat_amount' => '19,00',
+				'depreciable_amount' => '100,00',
+				'useful_life_months' => 3,
+				'depreciation_start_date' => '2026-01-31',
+			),
+		);
+		$this->store->insert_expense($data);
+
+		$result = (new WP_Small_Business_Euer_Service())->prepare('2026-03-31', '2026-03-31');
+
+		$this->assertCount(0, $result['expenses']['rows']);
+		$this->assertCount(1, $result['expenses']['depreciation_rows']);
+		$this->assertSame('2026-03-31', $result['expenses']['depreciation_rows'][0]['date']);
+		$this->assertSame(33.34, (float) $result['expenses']['depreciation_rows'][0]['gross']);
+		$this->assertSame(33.34, (float) $result['totals']['expense_gross']);
+	}
+
+	public function test_euer_full_depreciation_case_never_adds_original_receipt_total() {
+		$data = $this->payload(119.0);
+		$data['allocations'] = array(
+			array(
+				'allocation_type' => 'depreciation',
+				'description' => 'Anlage',
+				'account_id' => $this->account_id,
+				'input_vat_account_id' => 0,
+				'output_vat_account_id' => 0,
+				'net_amount' => '100,00',
+				'vat_amount' => '19,00',
+				'depreciable_amount' => '100,00',
+				'useful_life_months' => 12,
+				'depreciation_start_date' => '2026-12-15',
+			),
+		);
+		$this->store->insert_expense($data);
+
+		$result = (new WP_Small_Business_Euer_Service())->prepare('2026-12-01', '2026-12-31');
+
+		$this->assertCount(0, $result['expenses']['rows']);
+		$this->assertCount(1, $result['expenses']['depreciation_cases']);
+		$this->assertSame(8.33, (float) $result['totals']['expense_gross']);
+		$this->assertSame(8.33, (float) $result['expenses']['totals']['depreciation_expense']);
+	}
+
+	public function test_euer_pdf_uses_prepared_depreciation_data() {
+		$data = $this->payload(119.0);
+		$data['allocations'] = $this->mixed_allocations();
+		$this->store->insert_expense($data);
+		$prepared = (new WP_Small_Business_Euer_Service())->prepare('2026-12-01', '2026-12-31');
+
+		$admin = new WP_Small_Business_Admin();
+		$method = new ReflectionMethod($admin, 'build_euer_pdf_html');
+		$method->setAccessible(true);
+		$html = $method->invoke($admin, $prepared);
+		$formatted_total = number_format_i18n((float) $prepared['expenses']['totals']['depreciation_expense'], 2) . ' €';
+
+		$this->assertStringContainsString('Betriebsausgaben / AfA', $html);
+		$this->assertStringContainsString($prepared['expenses']['depreciation_rows'][0]['internal_number'], $html);
+		$this->assertStringContainsString($prepared['expenses']['depreciation_rows'][0]['external_number'], $html);
+		$this->assertStringContainsString($prepared['expenses']['depreciation_rows'][0]['account_label'], $html);
+		$this->assertStringContainsString($formatted_total, $html);
+		$this->assertStringNotContainsString('Abschreibungen sind nicht enthalten', $html);
 	}
 
 	public function test_euer_amount_conversion_is_exact_for_cents() {
@@ -579,6 +753,34 @@ class Test_WP_Small_Business_Expenses_Store extends WP_UnitTestCase {
 		$this->assertSame('Footer bleibt', $result['footer_text']);
 		$this->assertSame('Neu GmbH', $result['company_name']);
 		$this->assertSame("Neuweg 2\n54321 Neustadt", $result['company_lines']);
+	}
+
+	public function test_invoice_email_attachment_setting_defaults_to_disabled_and_sanitizes_checkbox() {
+		$admin = new WP_Small_Business_Admin();
+		$option_key = 'wp_small_business_invoice_settings';
+		delete_option($option_key);
+
+		$defaults = $admin->sanitize_invoice_settings(array());
+		$this->assertSame('0', $defaults['attach_invoice_to_processing_email']);
+
+		$enabled = $admin->sanitize_invoice_settings(
+			array('attach_invoice_to_processing_email' => '1')
+		);
+		$this->assertSame('1', $enabled['attach_invoice_to_processing_email']);
+	}
+
+	public function test_invoice_document_title_is_sanitized_and_preserved() {
+		$admin = new WP_Small_Business_Admin();
+		update_option(
+			'wp_small_business_invoice_settings',
+			array('invoice_title' => 'Ausgangsrechnung')
+		);
+
+		$preserved = $admin->sanitize_invoice_settings(array());
+		$updated = $admin->sanitize_invoice_settings(array('invoice_title' => '<b>Rechnung 2026</b>'));
+
+		$this->assertSame('Ausgangsrechnung', $preserved['invoice_title']);
+		$this->assertSame('Rechnung 2026', $updated['invoice_title']);
 	}
 
 	public function test_gwg_threshold_defaults_to_800_net() {

@@ -36,6 +36,18 @@
 	line-height: 1;
 }
 
+.wp-small-business-template-placeholders summary {
+	cursor: pointer;
+	font-weight: 600;
+	padding: 8px 10px;
+	border: 1px solid #c3c4c7;
+	background: #fff;
+}
+
+.wp-small-business-template-placeholders[open] summary {
+	border-bottom: 0;
+}
+
 .wp-small-business-template-placeholders code {
 
 	line-height: 1;

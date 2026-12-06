@@ -336,6 +336,13 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 							</select>
 						</td>
 					</tr>
+					<tr>
+						<th scope="row"><label for="expense-payment-date"><?php echo esc_html__('Zahlungsdatum', 'wp-small-business'); ?></label></th>
+						<td>
+							<input type="date" id="expense-payment-date" name="payment_date" value="<?php echo esc_attr((string) $form['payment_date']); ?>">
+							<p class="description"><?php echo esc_html__('Bei bezahlten Ausgaben für die EÜR-Vorgangsliste angeben.', 'wp-small-business'); ?></p>
+						</td>
+					</tr>
 					<?php $this->render_expense_depreciation_section($form, $allocations); ?>
 					<?php $this->render_expense_allocation_section($form, $allocations); ?>
 					<tr>
@@ -989,6 +996,7 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 			'vat_mode' => isset($_POST['vat_mode']) ? sanitize_key(wp_unslash($_POST['vat_mode'])) : 'gross',
 			'vat_rate' => isset($_POST['vat_rate']) ? sanitize_text_field(wp_unslash($_POST['vat_rate'])) : '',
 			'status' => isset($_POST['status']) ? sanitize_key(wp_unslash($_POST['status'])) : 'unpaid',
+			'payment_date' => isset($_POST['payment_date']) ? sanitize_text_field(wp_unslash($_POST['payment_date'])) : '',
 			'split_enabled' => !empty($_POST['split_enabled']) ? 1 : 0,
 			'depreciation_enabled' => !empty($_POST['depreciation_enabled']) ? 1 : 0,
 			'depreciable_amount' => isset($_POST['depreciable_amount']) ? sanitize_text_field(wp_unslash($_POST['depreciable_amount'])) : '',
@@ -1052,6 +1060,13 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 		if (!in_array($status, array('unpaid', 'paid'), true)) {
 			$status = 'unpaid';
 		}
+		$payment_date = isset($raw['payment_date']) ? trim((string) $raw['payment_date']) : '';
+		$payment_timestamp = $payment_date !== '' ? strtotime($payment_date) : false;
+		if ($payment_date !== '' && ($payment_timestamp === false || date('Y-m-d', $payment_timestamp) !== $payment_date)) {
+			$errors[] = __('Bitte ein gültiges Zahlungsdatum angeben oder das Feld leer lassen.', 'wp-small-business');
+		} elseif ($status === 'paid' && $payment_date === '') {
+			$errors[] = __('Bitte für bezahlte Ausgaben ein Zahlungsdatum angeben.', 'wp-small-business');
+		}
 
 		if (!empty($errors)) {
 			return new WP_Error('invalid_expense', implode(' ', $errors));
@@ -1089,6 +1104,7 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 			'gross_amount' => round($gross_amount, 2),
 			'is_cancelled' => 0,
 			'status' => $status,
+			'payment_date' => $payment_date,
 		);
 	}
 
@@ -1332,6 +1348,7 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 			'vat_mode' => $edit_row ? (string) $edit_row['vat_mode'] : 'gross',
 			'vat_rate' => $edit_row ? number_format((float) $edit_row['vat_rate'], 2, '.', '') : '0.00',
 			'status' => $edit_row ? (string) $edit_row['status'] : 'unpaid',
+			'payment_date' => $edit_row && !empty($edit_row['payment_date']) ? (string) $edit_row['payment_date'] : '',
 			'is_cancelled' => $edit_row && !empty($edit_row['is_cancelled']) ? 1 : 0,
 			'split_enabled' => 0,
 			'depreciation_enabled' => 0,

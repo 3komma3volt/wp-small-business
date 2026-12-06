@@ -5,6 +5,12 @@
 			<file>test-expenses-store.php</file>
 			<file>test-invoice-layout-normalization.php</file>
 			<file>test-journal-service.php</file>
+			<file>test-sales-account-resolver.php</file>
+			<file>test-sales-overview-amount.php</file>
+			<file>test-order-invoice-metabox.php</file>
+			<file>test-invoice-preview.php</file>
+			<file>test-credit-note-number-service.php</file>
+			<file>test-invoice-date-format.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

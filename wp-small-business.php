@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       WP Small Business
  * Description:       Buchhaltungs-Grundplugin mit Backend-Menüstruktur für stufenweise Umsetzung.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            WP Small Business
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-define('WP_SMALL_BUSINESS_VERSION', '0.1.0');
+define('WP_SMALL_BUSINESS_VERSION', '0.2.0');
 define('WP_SMALL_BUSINESS_PLUGIN_FILE', __FILE__);
 define('WP_SMALL_BUSINESS_PLUGIN_DIR', plugin_dir_path(__FILE__));
 

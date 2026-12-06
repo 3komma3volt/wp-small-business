@@ -1,296 +1,340 @@
-# Requirements: WordPress Buchhaltungs-Plugin (WooCommerce + EÜR)
+# Wp-small-business – Anforderungen und Projektdokumentation
 
-## 1) Zweck und Geltungsbereich
+> **Zweck:** Arbeitsgrundlage für Entwicklung und KI-Programmieragenten. Anforderungen beschreiben Zielumfang; sie sind nicht automatisch sämtlich für die aktuelle Version freigegeben.
+> **Produktkontext laut Auftrag:** WordPress-/WooCommerce-Plugin „Wp-small-business“, Theme Flatsome, selbst gehostete Installation. Konkrete Versionsstände und Laufzeitdetails sind in der Ausgangsdokumentation nicht festgehalten (siehe TODOs).
 
-Dieses Dokument beschreibt die Anforderungen für ein WordPress-Plugin zur Buchhaltung mit WooCommerce-Anbindung und Unterstützung einer Einnahmenüberschussrechnung (EÜR).  
-Es dient als gemeinsame Grundlage für Entwickler und AI-Agenten.
+## 1. Projektüberblick und Umfang
 
-**Wichtige Abgrenzung:** Der unten beschriebene Gesamtumfang ist die Zielvision. Er ist **nicht** automatisch der Umsetzungsumfang der ersten Version.
+Das Plugin ist eine primär im WordPress-Backend genutzte Buchhaltungsanwendung mit WooCommerce-Anbindung und Unterstützung einer EÜR. Gesamtvision: Verkäufe und Ausgangsrechnungen, Eingangsbelege/Ausgaben, Kontierung und Abschreibung, Storno/Korrekturen, Journal sowie EÜR-Datenaufbereitung und PDF-Export.
 
----
+Die Entwicklung erfolgt schrittweise. **V1-Startumfang** ist ein Plugin-Grundgerüst mit ersten Backend-Menüpunkten. Noch nicht genutzte Bereiche dürfen eine „Implemented Later“-Seite zeigen. Nur ausdrücklich beauftragte/freigegebene Teilumfänge umsetzen; die Zielvision ist kein pauschaler Umsetzungsauftrag.
 
-## 2) Umsetzungsprinzipien (verbindlich für Entwicklungsaufträge)
+### Verbindliche Agentenregeln
 
-- Nur explizit beauftragte Funktionen implementieren.
-- Keine eigenständige Umsetzung des kompletten Gesamtumfangs ohne Auftrag.
-- Bei mehrdeutigem oder phasenübergreifendem Auftrag vor Umsetzung Rückfrage stellen.
-- Kleine notwendige Ergänzungen nur als Vorschlag markieren, nicht ungefragt umsetzen.
-- `requirements.md` bei Anforderungsänderungen aktualisieren, wenn beauftragt oder genehmigt.
-- Risiken, Konflikte und offene Punkte explizit benennen.
+- Nur explizit beauftragte Funktionen implementieren; keine eigenständige Umsetzung des Gesamtumfangs.
+- Bei mehrdeutigen, widersprüchlichen oder phasenübergreifenden Aufträgen vor Umsetzung nachfragen.
+- Kleine notwendige Ergänzungen zunächst als Vorschlag benennen, nicht ungefragt umsetzen.
+- Risiken, Konflikte, Annahmen und offene Punkte explizit ausweisen.
+- `requirements.md` bei genehmigten Anforderungsänderungen aktualisieren: bestehende ID pflegen oder neue eindeutige ID vergeben, Status anpassen, offene Fragen als geklärt markieren und Changelog-Eintrag ergänzen.
+- Keine unbelegten Aussagen zu rechtlicher oder steuerlicher Konformität. Fachliche/rechtliche Prüfpunkte bleiben ausdrücklich solche.
 
----
+## 2. Umgebung und technische Fakten
 
-## 3) Anforderungsstatus und Klassifikation
+| Bereich | Dokumentierter Stand |
+|---|---|
+| CMS / Shop | WordPress mit WooCommerce |
+| Theme / Hosting | Flatsome; selbst gehostet (Angaben aus dem Projektauftrag, nicht in der bisherigen Requirements-Datei spezifiziert) |
+| Anwendung | WordPress-Backend; keine separate Frontend-App erforderlich (FR-001) |
+| PDF | Dompdf-/PDF-Pipeline wird verwendet; Einbindung ohne feste Abhängigkeit auf ein bestimmtes Fremdplugin (FR-015, FR-007) |
+| Uploads | Eingangsbelege außerhalb der normalen Mediathek in einem geschützten Upload-Unterordner; Downloads über geschützte Admin-Routen (NFR-005, OPEN-011) |
 
-### 3.1 Bestätigte Anforderungen (funktional)
+<!-- TODO/FRAGE: WordPress-, WooCommerce-, PHP- und Dompdf-Versionen, Mindestversionen, Hosting-/Dateisystemannahmen sowie unterstützte Browser/Umgebungen angeben. -->
+<!-- TODO/FRAGE: Die vorliegende Dokumentation nennt Flatsome, aber keine besonderen Theme-Integrationen oder Abhängigkeiten; bestätigen, ob für das Plugin relevant. -->
 
-| ID | Typ | Beschreibung | Akzeptanz-/Prüfhinweis |
-|---|---|---|---|
-| FR-001 | Bestätigt | Das Plugin ist primär als WordPress-Backend-Anwendung vorgesehen. | Funktionen sind im WP-Admin nutzbar; keine separate Frontend-App erforderlich. |
-| FR-002 | Bestätigt | Es gibt eine eigene Backend-Seite mit sinnvoll gegliederten Untermenüs für Bedienung und Einrichtung. „Journal“ ist der erste Menüpunkt und wird standardmäßig beim Klick auf den Pluginnamen geöffnet. „EÜR-Export“ ist als eigener Menüpunkt verfügbar. Veraltete Platzhalter für „Übersicht“ und „Kontierung & Abschreibung“ werden nicht angezeigt. | Navigationsstruktur im WP-Admin vorhanden und nutzbar; Klick auf „WP Small Business“ öffnet „Journal“, während die EÜR-Datenaufbereitung und der PDF-Download über „EÜR-Export“ erreichbar sind. |
-| FR-003 | Bestätigt | WooCommerce-Verkäufe sollen für Buchhaltungszwecke berücksichtigt werden. | Verkäufe können für buchhalterische Verarbeitung referenziert werden. |
-| FR-004 | Bestätigt | Aus WooCommerce-Verkäufen sollen Ausgangsrechnungen erzeugt und der EÜR zugeordnet werden können. | Zuordnung Rechnung ↔ Verkauf ↔ EÜR ist nachvollziehbar. |
-| FR-005 | Bestätigt | Rechnungs-PDFs sollen nach Kauf an Kunden versendet werden können. | Versandoption verfügbar; Versandereignis protokollierbar. |
-| FR-006 | Bestätigt | Eingangsrechnungen/Ausgaben sollen manuell erfasst werden können, inklusive Beleg-Upload. | Erfassung und Upload im Backend durchführbar. |
-| FR-007 | Bestätigt | EÜR-Daten sollen für benutzerdefinierte Zeiträume als PDF exportierbar sein. | Zeitraum auswählbar; Export erzeugt PDF. |
-| FR-008 | Bestätigt | Nach Ende eines Testmodus sollen Rechnungen nicht einfach gelöscht, sondern über Storno-Prozess korrigiert werden. | Löschpfad eingeschränkt; Storno-Prozess vorhanden/definiert. |
-| FR-014 | Bestätigt | Im Produktivbetrieb dürfen durch die Stornierungsfunktion keine Lücken im Rechnungsnummernkreis entstehen. | Storno erzeugt nachvollziehbare Korrekturbelege statt Löschung/Nummernsprünge durch Entfernen. |
-| FR-015 | Bestätigt (beauftragt) | Eine wiederverwendbare PDF-Exportfunktion wird bereitgestellt und zunächst aus der Einstellungsseite für den Export der Rechnungsvorschau verwendet. Die Rechnungsvorschau passt ihre A4-Seitengröße proportional an die verfügbare Fenster- und Spaltenbreite an und nutzt die verfügbare Breite bis zur realistischen A4-Maximalbreite. Die Dompdf-Einbindung erfolgt ohne feste Abhängigkeit auf ein bestimmtes Fremdplugin. | Export-Endpoint im Backend vorhanden; Einstellungsseite bietet „Vorschau-PDF exportieren“; Vorschau behält das A4-Seitenverhältnis, wirkt nicht gestaucht und erzeugt bei ausreichender Breite keinen unnötigen horizontalen Scrollbalken; Dompdf wird über lokale bzw. verfügbare Autoloader aufgelöst. |
-| FR-016 | Bestätigt (beauftragt) | Im Bereich „Verkäufe & Ausgangsrechnungen“ gibt es eine erste Übersicht mit paginierter Liste von WooCommerce-Bestellungen (standardmäßig 20 pro Seite, per Variable anpassbar), inklusive Datum, Bestellnummer und Betrag. | Übersicht im WP-Admin zeigt Bestellungen mit Pagination; Seitengröße ist standardmäßig 20 und über Variable/Filter anpassbar; Bereich ist als Basis für spätere Buchhaltungsfunktionen gekennzeichnet. |
-| FR-017 | Bestätigt (beauftragt) | Auf WooCommerce-Bestellseiten im Backend wird vor „In den Papierkorb“ bzw. „Endgültig löschen“ eine Sicherheitsabfrage angezeigt (Einzelaktion und Mehrfachaktion, inkl. HPOS-Ansicht). | Lösch-/Papierkorb-Aktion wird erst nach Bestätigung ausgeführt; Abbrechen stoppt die Aktion zuverlässig. |
-| FR-019 | Bestätigt (beauftragt) | Beim Speichern der Einstellungen im Bereich „PDF-Rechnungen“ (Tabs „Einstellungen“ und „Rechnungsnummernkreis“) wird eine WordPress-typische Erfolgsmeldung „Einstellungen gespeichert.“ als Banner oberhalb des Inhalts angezeigt. | Nach erfolgreichem Speichern über options.php erscheint auf den genannten Tabs ein grünes, ausblendbares Admin-Notice-Banner. |
-| FR-020 | Bestätigt (beauftragt) | In Rechnungsadressen bleiben Straße und Hausnummer als zusammengehörige Einheit in Vorschau und PDF erhalten (kein Trennumbruch zwischen Straßenname und Hausnummer). | In allen Rechnungs-Templates wird zwischen Straße und Hausnummer ein nicht umbrechender Abstand genutzt, sodass kein Zeilenumbruch nur vor der Hausnummer entsteht; wenn WooCommerce Hausnummer in `billing_address_2` liefert, wird sie vor der Ausgabe mit `billing_address_1` zusammengeführt. |
-| FR-021 | Bestätigt (beauftragt) | Im Bereich „PDF-Rechnungen“ wird im Template-Editor eine kleine Tabelle mit der Erklärung der wichtigsten Template-Platzhalter angezeigt. | Tabelle ist unterhalb des Template-Inhalts sichtbar und erläutert mindestens: `{{invoice_number}}`, `{{date}}`, `{{customer_name}}`, `{{grand_total}}`, `{{#items}}...{{/items}}`, `{{{company_lines_html}}}`, `{{{header_text_html}}}`, `{{{footer_text_html}}}`. |
-| FR-022 | Bestätigt (beauftragt) | Im Bereich „Kontenverwaltung“ gibt es Tabs „Übersicht“ und „Einstellungen“. Die Übersicht zeigt nur aktive Konten mit Kontonummer, Bezeichnung, Typ, optionalen Steuerkonto-Verknüpfungen und Steuerprozentsätzen. Die Einstellungen erlauben für berechtigte Benutzer das Anlegen, Bearbeiten, Aktivieren/Deaktivieren und Löschen von Konten mit serverseitiger Validierung, Nonce-/Capability-Prüfung und WordPress-typischen Rückmeldungen (Post/Redirect/Get). | Tabelle ist paginiert nutzbar und zeigt bei fehlenden Verknüpfungen einen verständlichen Platzhalter; verknüpfte Konten werden mit Nummer und Bezeichnung angezeigt. Zustandsänderungen erfolgen nicht per reinem GET. Pflicht-/Referenzprüfungen laufen serverseitig (inkl. gültiger 0-%-Werte). Löschen/Deaktivieren wird blockiert, wenn Referenzen bestehen; referenzierende Konten werden benannt. |
+## 3. Architektur, Navigation und Konventionen
 
-### 3.2 Nicht-funktionale Anforderungen
+### 3.1 Admin-Navigation
 
-| ID | Typ | Beschreibung | Akzeptanz-/Prüfhinweis |
-|---|---|---|---|
-| NFR-001 | Bestätigt | Schrittweise Entwicklung in Phasen; nicht alle Ziel-Funktionen in Version 1. | Umsetzung ist auf explizit freigegebene Teilumfänge begrenzt. |
-| NFR-002 | Bestätigt | Anforderungen müssen eindeutig, versionierbar und für Agenten auswertbar dokumentiert sein. | IDs vorhanden; offene Punkte/Annahmen klar getrennt. |
-| NFR-003 | Bestätigt | Keine unbelegten Aussagen zu rechtlicher/steuerlicher Konformität. | Dokument enthält Prüfpunkte statt Konformitätsbehauptungen. |
-| NFR-004 | Bestätigt | Nachvollziehbarkeit von Datenübernahmen (z. B. aus Belegen) ist sicherzustellen. | Benutzer kann erkannte Daten prüfen/bestätigen. |
-| NFR-005 | Bestätigt | Hochgeladene Belege sollen möglichst nicht öffentlich zugänglich sein und nach Möglichkeit nicht in der normalen WP-Mediathek erscheinen. | Technische Umsetzung wird auf Zugriffsschutz und Speicherort geprüft. |
+- Plugin-Name „WP Small Business“ öffnet standardmäßig den ersten Menüpunkt „Journal“.
+- Es gibt eine eigene, sinnvoll gegliederte Backend-Navigation. „EÜR-Export“ ist als eigener Menüpunkt verfügbar.
+- Veraltete Platzhalter „Übersicht“ und „Kontierung & Abschreibung“ werden nicht angezeigt.
+- Zentraler Bereich „Einstellungen“ mit Tabs: „Firma“, „PDF-Rechnung“, „Nummernkreise“, „Kontenverwaltung“ und „Ausgangsrechnungen“.
+- „PDF-Rechnung“ enthält die Tabs „Einstellungen“ und „Templates“; Rechnungsnummernkreis wurde in „Nummernkreise“ verschoben. „Kontenverwaltung“ behält „Übersicht“ und „Einstellungen“.
+- Firma: Firmenname/-anschrift sowie Bankdaten. PDF-Rechnung: keine Bearbeitung von Firmenname/-anschrift.
+- Die Seite „Ausgangsrechnungen“ enthält nur noch die Übersicht; die Navigation ohne weitere Tabs entfällt. Die bisherigen Ausgangsrechnungs-Einstellungen liegen im gleichnamigen Tab der zentralen Einstellungsseite.
+- Eingangsbelege: Tabs „Übersicht“ und „Ausgabe erfassen“.
+- Kontenverwaltung: Tabs „Übersicht“ und „Einstellungen“.
+- Nicht implementierte, aber vorhandene Menüpunkte dürfen gemäß V1-Umfang eine „Implemented Later“-Seite anzeigen (OPEN-001).
 
-### 3.3 Daten- und Erweiterbarkeitsanforderungen
+### 3.2 Bekannte Dateistruktur
 
-| ID | Typ | Beschreibung | Akzeptanz-/Prüfhinweis |
-|---|---|---|---|
-| DATA-001 | Bestätigt | Datenmodell muss schrittweise Erweiterung über mehrere Entwicklungsphasen unterstützen. | Neue Funktionen können ohne inkonsistente Datenbrüche ergänzt werden. |
-| DATA-002 | Bestätigt | Voraussichtliche Datenobjekte: Verkäufe, Ausgangsrechnungen, Eingangsbelege/Ausgaben, Kontierungen, Nummernkreise, Stornos. | Objekte sind in der Spezifikation berücksichtigt, ohne finale Tabellenfestlegung. |
-| DATA-003 | Bestätigt | Anforderungen an Integrität und Nachvollziehbarkeit (Audit-Trail) sind vorzusehen. | Änderungen/Zuordnungen sind historisch nachvollziehbar. |
-| DATA-004 | Bestätigt | Migrationsanforderungen für spätere Funktionsphasen müssen mitgedacht werden. | Erweiterungen können per Migration eingeführt werden. |
-| DATA-005 | Bestätigt | Konkretes finales DB-Schema wird ohne gesonderten Auftrag nicht festgelegt. | Dokument beschreibt Bedarf und offene DB-Entscheidungen statt finaler Struktur. |
-| DATA-006 | Bestätigt (beauftragt) | Für die Kontenverwaltung wird eine eigene persistente Datenhaltung mit stabiler interner Konto-ID, eindeutiger Kontonummer, Aktiv-Status sowie referenziellen Steuerkonto-Verknüpfungen verwendet. Standardkonten werden bei Neuinstallation bzw. Migration idempotent eingespielt, ohne benutzergeänderte Datensätze zu überschreiben. | Migration ist versioniert und mehrfach ausführbar ohne Duplikate oder Datenverlust; fehlende Standardkonten werden ergänzt, bestehende Benutzerdaten bleiben erhalten. |
-| DATA-007 | Bestätigt (beauftragt) | Aufteilungsanteile und verknüpfte Abschreibungsfälle werden als Kinddaten eines bestehenden Eingangsbelegs gespeichert. Sie erhalten keine eigene Eingangsbelegnummer; Originalbeleg und `EB-...`-Nummer bleiben unverändert. | Migration ist rückwärtskompatibel; bestehende, nicht aufgeteilte Belege funktionieren weiter; jeder Abschreibungsfall referenziert eindeutig Beleg und Aufteilungsanteil. |
-| DATA-008 | Vorschlag (später) | Steuerliche Berichtsmappings (z. B. EÜR-/USt-Zuordnungen) werden je Steuerjahr versionierbar gespeichert. | Änderungen an Zuordnungen bleiben je Jahr nachvollziehbar; alte Jahre werden durch neue Mappings nicht stillschweigend überschrieben. |
+Die bisher dokumentierte Aufteilung der Admin-Klasse:
 
-### 3.4 Erweiterungen außerhalb des V1-Kerns
+- `includes/class-wp-small-business-admin.php` – zentrale Admin-Klasse, Hook-Registrierung, gemeinsame Einstellungen/Services sowie Nummernvergabe- und PDF-Kernlogik; bindet spezialisierte Traits ein.
+- `includes/admin/trait-wp-small-business-admin-sales-overview.php` – Seite „Ausgangsrechnungen“: Pagination/Tabellen-Rendering, Statusmeldungen, chronologische Batch-Vergabe fehlender Rechnungsnummern.
+- `includes/admin/trait-wp-small-business-admin-sales-settings-page.php` – Ausgangsrechnungs-Einstellungen im gleichnamigen Tab der zentralen Einstellungsseite.
+- `includes/admin/trait-wp-small-business-admin-invoice-settings-page.php` – Seite „PDF-Rechnungen“ (Einstellungen, Templates, Nummernkreis laut damaligem Stand): Formulare, Felder und Hinweis-/Fehlerausgaben im Settings-Kontext.
 
-#### 3.4.1 Bestätigte Erweiterungen (beauftragt)
+Die Aufteilung sollte bestehende Logik wartbarer strukturieren, nicht selbst funktional erweitern. Die Navigation wurde später geändert: Nummernkreise sind nun ein übergeordneter Einstellungs-Tab. Dateiliste und damalige Tab-Beschreibung sind daher nicht zwingend vollständig aktuell.
 
-| ID | Typ | Beschreibung | Hinweis |
-|---|---|---|---|
-| FR-009 | Bestätigt (beauftragt) | Anpassbare Rechnungsvorlagen über ein geeignetes Template-System. | Erste Umsetzung enthält dateibasierte Templates im Plugin/Upload-Ordner, Template-Tab mit Bearbeitung und Neuerstellung sowie Live-Vorschau; Technologie offen, „Jinja“ bleibt nur Beispiel. |
-| FR-010 | Bestätigt (beauftragt) | Rechnungen unterstützen Logo sowie konfigurierbare Kopf-/Fußbereiche. | Erste Umsetzung über Einstellungsseite inkl. Medienauswahl/Upload und Logogröße; UI/Template-Konzept wird später erweitert. |
-| FR-023 | Bestätigt (beauftragt) | Eingangsbelege bleiben der zentrale Datensatz der Originalrechnung und behalten ihre unveränderliche interne `EB-...`-Nummer. | Aufteilungs-/Abschreibungsdaten ergänzen den Originalbeleg; sie verändern den bestehenden Nummernkreis nicht. |
-| FR-024 | Bestätigt (beauftragt) | Ein Eingangsbeleg kann in mehrere buchhalterische Anteile aufgeteilt werden (z. B. Sofortaufwand und Abschreibungsanteile). | Netto- und Steueranteile werden getrennt abgeglichen; eine Restcent-Differenz wird dem letzten Anteil zugewiesen. Aufgeteilte Belege werden nicht zusätzlich als ungeteilter Gesamtbetrag ausgewertet. |
-| FR-025 | Bestätigt (beauftragt) | Abschreibungsfälle werden mit dem Quellbeleg und genau einem Aufteilungsanteil verknüpft und erhalten keine eigene Eingangsbelegnummer. | Originalbeleg, Anteil und `EB-...`-Nummer bleiben durchgängig nachvollziehbar. |
-| FR-026 | Bestätigt (beauftragt) | Nutzungsdauer und Abschreibungsbeginn werden je Abschreibungsfall erfasst. Der manuell festgelegte abschreibungsfähige Anteil der Anschaffungs-/Herstellungskosten wird linear über die Nutzungsmonate verteilt; die Restcent-Differenz wird dem letzten Monat zugewiesen. Eine Backend-Abschreibungsübersicht zeigt je Fall Quellbeleg, Konto, Basisbetrag, Nutzungsdauer, Zeitraum und aufklappbaren Monatsplan. | Keine feste AfA-Liste und keine automatische Bestimmung des abschreibungsfähigen Betrags; automatische Vorbelegung und Quelldatum des Abschreibungsbeginns bleiben bis Produktentscheidung offen. Sonderabschreibungen werden nicht berechnet. Die gespeicherten Monatsplanbeträge werden nach der bestätigten Zeitraumregel in EÜR-Datenaufbereitung und PDF übernommen, ohne erneute AfA-Berechnung. |
-| FR-027 | Bestätigt (beauftragt) | Eingangsrechnungen/Ausgaben können im Bearbeitungsmodus über einen roten Storno-Button am unteren Formularrand storniert werden und bleiben anschließend in der Übersicht erhalten. Eine Sicherheitsabfrage bestätigt die Aktion. Storno ist vom Zahlungsstatus getrennt; stornierte Belege sind gegen erneutes Speichern gesperrt. | Das Storno-Merkmal wird nach Bestätigung noncegeschützt persistent gespeichert und in der Liste sichtbar dargestellt; die Sperre gilt in Oberfläche und Datenhaltung; der „Neueingabe“-Button ist nicht vorhanden; der Ausschluss stornierter Beträge aus der Bilanzierung wird in einem späteren Schritt umgesetzt. |
-| FR-030 | Bestätigt (beauftragt) | Ein eigener read-only Journal-Bereich listet Verkäufe, Rückerstattungen, Eingangsbelege/Ausgaben und monatliche Abschreibungszeilen chronologisch mit Filter/Suche, Summenübersicht und Drill-down auf Belege/Details. | Filter nach Zeitraum/Konto/Art/Status funktionieren konsistent; Summen entsprechen exakt den gefilterten Einträgen. Aufgeteilte Belege werden je Anteil dargestellt. Abschreibungsanteile erscheinen ausschließlich als monatliche AfA-Zeilen, nicht zusätzlich als Quellbetrag. |
+<!-- TODO/FRAGE: Aktuelle Verzeichnis-/Dateistruktur, Plugin-Hauptdatei, weitere Klassen/Traits und tatsächliche Zuständigkeiten gegen Repository abgleichen; die obige Liste ist nur der dokumentierte Architekturstand. -->
 
-#### 3.4.2 Vorschläge für spätere Erweiterungen (nicht beauftragt)
+### 3.3 Entwicklungs-/Sicherheitskonventionen
 
-| ID | Typ | Beschreibung | Hinweis |
-|---|---|---|---|
-| FR-011 | Vorschlag (später) | QR-Codes für SEPA- oder PayPal-Zahlungen auf Rechnungen. | Als Erweiterungsoption geplant. |
-| FR-012 | Vorschlag (später) | Erkennung maschinenlesbarer E-Rechnungsdaten in hochgeladenen PDFs mit Feldvorbefüllung. | Nur bei zuverlässiger Erkennung; Benutzerprüfung erforderlich. |
-| FR-013 | Vorschlag (teilweise konkretisiert) | Unterstützung von Kontierung/Kontenrahmen-Auswahl und Abschreibungsfällen (z. B. GWG). | Die beauftragten Basisfälle zu aufteilbaren Eingangsbelegen und verknüpften Abschreibungen sind in FR-023 bis FR-026 konkretisiert; weitere Kontenrahmen-/Abschreibungsvarianten bleiben Vorschlag. |
-| FR-028 | Vorschlag (später) | Es gibt eine geführte Ersteinrichtung für Unternehmensprofil, Geschäftsjahr, grundlegende Steuer-/USt-Einstellungen und initiale Kontenbasis. | Vor der ersten Buchung sind die Mindestparameter vollständig erfasst; ein nutzbares Start-Setup ist ohne manuelle DB-Eingriffe möglich. |
-| FR-029 | Vorschlag (später) | Buchungsvorlagen unterstützen wiederkehrende Einnahmen-/Ausgabenmuster; Vorlagen können aus bestehenden Buchungen abgeleitet werden. | Vorlagen übernehmen mindestens Konto, Steuerbehandlung, Betrag und Beschreibung; Änderungen an Vorlagen verändern keine bereits erzeugten Buchungen. |
-| FR-031 | Nicht vorgesehen | Ein separater USt-VA-Arbeitsbericht bereitet Bemessungsgrundlagen und Steuerbeträge je Zeitraum nach konfigurierter Zuordnung auf. | Aktuell nicht vorgesehen; die Funktion wird bis auf gesonderten Änderungsauftrag nicht umgesetzt oder weiter priorisiert. |
-| FR-032 | Vorschlag (später) | Ein Anlagenverzeichnis als eigener Bericht zeigt Anlagenstamm, Verlauf und periodische Auswertungen. | Anlagen sind mit Quellbelegen verknüpft; Bericht ist pro Geschäftsjahr reproduzierbar und als Arbeitsdokument exportierbar. |
-| FR-033 | Vorschlag (später) | Import/Export unterstützt strukturierte Formate (mindestens CSV; optional XML/JSON) mit Feldzuordnung, Vorschau und Fehlerprotokoll. | Im-/Exportläufe sind protokolliert; Dublettenrisiken werden angezeigt; exportierte Datensätze bleiben maschinenlesbar und nachvollziehbar versioniert. |
+- Änderungen an Einstellungen und Daten müssen serverseitig validiert werden. Für zustandsändernde Admin-Aktionen: POST statt reinem GET, Nonce- und Capability-Prüfung, kontextgerechtes Sanitizing/Escaping und WordPress-typische Rückmeldung (PRG, wo spezifiziert).
+- Dateien/Belege sind geschützt bereitzustellen; nicht direkt öffentlich verlinken.
+- Persistenz, Nummernvergabe, Storno und Zuordnungen müssen nachvollziehbar und migrationsfähig bleiben.
+- Nummern/Belege dürfen nicht durch Bearbeitung oder Löschung stillschweigend neu vergeben/umgeschrieben werden, soweit die jeweilige Fachregel dies ausschließt.
 
-### 3.5 Annahmen
+## 4. Funktionale Anforderungen
 
-| ID | Typ | Beschreibung | Validierung |
-|---|---|---|---|
-| OPEN-001 | Geklärt (V1) | Version 1 startet mit einem Grundgerüst des WordPress-Plugins inklusive erster Backend-Menüpunkte. Noch nicht genutzte Menüpunkte dürfen eine „Implemented Later“-Seite anzeigen. | Gilt als aktueller V1-Startumfang; Erweiterungen nur per Auftrag. |
-| OPEN-002 | Geklärt (Voraussetzung) | Das Plugin setzt eine funktionierende und konfigurierte WordPress-Installation voraus. | Technische Vorbedingung für Installation und Betrieb. |
-| OPEN-003 | Annahme | Für E-Rechnung, Kontierung und Abschreibung sind fachliche Entscheidungen noch nicht final. | Vor Implementierung fachliche Freigabe erforderlich. |
+Status „Bestätigt (beauftragt)“ bedeutet freigegebener Teilumfang, nicht automatisch Aussage zum Implementierungsstand. „Vorschlag“ und „nicht vorgesehen“ sind kein Implementierungsauftrag. IDs bleiben als Referenzen stabil.
 
-### 3.6 Offene Fragen
+### 4.1 Basisumfang und Ausgangsrechnungen
 
-| ID | Typ | Frage / Klärungsbedarf | 
+| ID | Status | Anforderung und Prüfhinweis |
 |---|---|---|
-| OPEN-004 | Geklärt (Verweis) | Siehe OPEN-001 (aktueller V1-Startumfang). |
-| OPEN-005 | Teilweise offen | Festgelegt: Durch Stornierung dürfen im Produktivbetrieb keine Lücken entstehen. Es gibt nun ein Konfigurations-Tab für Nummernkreisformat mit Datums-/Sequenz-Platzhaltern und Beispielvorschau. Offen bleiben fachliche Regeln zu Präfix-Policies, Jahreswechsel und Wiederanlaufregeln. |
-| OPEN-006 | Teilweise offen (Recherchebasis vorhanden) | Recherchebasis: E-Rechnung im B2B-Kontext erfordert ein strukturiertes elektronisches Format, das elektronische Verarbeitung ermöglicht (UStG §14). Übergangsregelungen bestehen (UStG §27 Abs. 38). Offen bleibt die projektspezifische Entscheidung zu unterstützten Formaten/Profilen (z. B. XRechnung/ZUGFeRD), zu Validierungsregeln und zur Darstellung „PDF + XML“ für Benutzer. |
-| OPEN-007 | Teilweise geklärt | Aktuell ist eine Kontenverwaltung mit gelieferten Standardkonten und den darin enthaltenen Kontotypen umgesetzt. Offen bleibt die spätere fachliche Entscheidung, ob zusätzliche Kontenrahmen/Typ-Sets unterstützt werden sollen und wie deren Auswahl/Mapping erfolgen muss. |
-| OPEN-008 | Teilweise geklärt | Festgelegt: GWG-Grenze bleibt konfigurierbar (Standard `800,00 € netto`); Nutzungsdauer wird je Abschreibungsfall erfasst (keine feste AfA-Liste); Bestandsanlagen werden in der aktuellen Version ignoriert; Neuanlagen basieren auf Eingangsrechnungen; Abschreibungsfälle erhalten keine eigene `EB-...`-Nummer; Sonderabschreibungen sind nicht geplant; der abschreibungsfähige Anteil wird manuell erfasst und linear über die Monate verteilt. Offen bleibt ausschließlich die automatische Vorbelegung des Abschreibungsbeginns inkl. Quelldatum. |
-| OPEN-009 | Offen | Wann endet der Testmodus, und welche Bedingungen steuern den Übergang in den produktiven Modus? |
-| OPEN-010 | Offen | Welche Berechnungsregeln/Inhalte muss der EÜR-PDF-Export konkret enthalten? |
-| OPEN-011 | Geklärt (beauftragt, umgesetzt) | Die aktuelle Umsetzung nutzt einen geschützten Upload-Unterordner sowie capability- und noncegeschützte Admin-Downloads statt der Medienbibliothek. Der Bulk-Download umfasst alle gespeicherten Eingangsbelege und liefert deren Dateien mit interner Belegnummer als ZIP-Archiv; bei fehlender oder unlesbarer Datei wird kein unvollständiges Archiv erzeugt. Retention und rechtliche Aufbewahrung bleiben separate fachliche Prüfpunkte unter OPEN-013. |
-| OPEN-012 | Offen | Welche DB-Entscheidungen sollen früh festgelegt werden, um spätere Migrationen zu minimieren? |
-| OPEN-017 | Offen | Fachliche Klärung erforderlich, ob Storno-/Korrekturbelege sowie Sonderfälle (z. B. Teilrückerstattungen) für die Bilanzierungsrelevanz gesonderte Regeln benötigen. Es wird keine Aussage zur steuerlichen Konformität getroffen. |
-| OPEN-018 | Geklärt | Aufgeteilte Netto- und Steueranteile werden jeweils getrennt gegen die entsprechenden berechneten Werte des Originalbelegs abgeglichen. |
-| OPEN-019 | Geklärt | Jeder Aufteilungsanteil benötigt ein aktives Buchungskonto; Vorsteuer-/USt-Konten bleiben optional und werden wie beim bisherigen Eingangsbeleg validiert. |
-| OPEN-020 | Geklärt | Bei Betrags- oder Monatsaufteilung wird die Restcent-Differenz dem letzten Anteil bzw. letzten Nutzungsmonat zugewiesen. |
-| OPEN-021 | Geklärt | Nach erstmaligem Speichern einer Aufteilung sind Belegsumme, Kontierung des Gesamtbelegs sowie Anteile/Abschreibungsfälle für diesen Beleg nicht mehr änderbar oder löschbar. Erlaubte Metadaten-/Belegdatei-Pflege darf die Nummer und historische Zuordnung nicht verändern. |
-| OPEN-022 | Geklärt und beauftragt | In der EÜR-Auswertung wird bei aufgeteilten Belegen jeder Sofortaufwand-Anteil einmalig nach Belegdatum und Kontierung berücksichtigt. Abschreibungsfälle werden separat als Betriebsausgabe/AfA ausgewiesen: ausschließlich gespeicherte Monatsplanbeträge, deren Abschreibungsmonat den gewählten Zeitraum berührt. Angebrochene Monate werden nicht anteilig berechnet; der Restcent bleibt dem letzten Planmonat zugeordnet. Der Abschreibungsanteil darf weder als Sofortaufwand noch als voller Originalbeleg zusätzlich eingehen. |
-| OPEN-023 | Geklärt (Scope) | Für FR-023 bis FR-026 wurde ein gesonderter Umsetzungsauftrag erteilt; die Erweiterung ist nicht rückwirkend Teil früherer Aufträge. |
-| OPEN-024 | Nicht vorgesehen / ignorieren | Die Feld-/Zeilenzuordnungen und Prüfregeln für einen USt-VA-Arbeitsbericht werden aktuell nicht entschieden oder umgesetzt. |
-| OPEN-025 | Offen | Welche verbindlichen fachlichen Regeln und Ausweislogiken gelten für das Anlagenverzeichnis je Steuerjahr? |
+| FR-001 | Bestätigt | Primär WordPress-Backend; Funktionen sind im WP-Admin nutzbar, keine separate Frontend-App erforderlich. |
+| FR-002 | Bestätigt | Admin-Navigation gemäß Abschnitt 3.1. Klick auf Plugin-Namen öffnet Journal; EÜR-Datenaufbereitung und PDF-Download über „EÜR-Export“. |
+| FR-003 | Bestätigt | WooCommerce-Verkäufe für Buchhaltungszwecke berücksichtigen und zur buchhalterischen Verarbeitung referenzieren können. |
+| FR-004 | Bestätigt | Ausgangsrechnungen aus WooCommerce-Verkäufen erzeugen und der EÜR zuordnen; Zuordnung Rechnung ↔ Verkauf ↔ EÜR muss nachvollziehbar sein. |
+| FR-005 | Bestätigt | Rechnungs-PDF nach Kauf an Kunden versenden können; Versandoption und Versandereignis müssen protokollierbar sein. |
+| FR-006 | Bestätigt / beauftragt | Eingangsrechnungen/Ausgaben im Backend verwalten: Tabs „Übersicht“ und „Ausgabe erfassen“, paginierte Liste sowie Anlegen/Bearbeiten. Felder: Belegdatum, aktives Buchungskonto, optionales Vorsteuer-/USt-Konto, externe Lieferantenbeleg-ID, Beschreibung, Betrag, USt-Darstellung, Zahlungsstatus; Zahlungsdatum wird am Eingangsbeleg separat erfasst. Belegnummer dauerhaft `EB-000001`-Format; Vergabe aus eigener Counter-Tabelle transaktional mit Sperre, beim Bearbeiten unverändert und nie wiederverwendet. Optionaler Upload PDF/JPG/PNG/WebP bis 10 MB. Speicherung außerhalb der Mediathek im privaten Upload-Unterordner; Bereitstellung nur über nonce- und capabilitygeschützte Admin-Routen. Berechtigte Benutzer können gespeicherte Belege als ZIP laden. Die ursprüngliche FR-006-Umsetzung legte allgemeine Beleg-/Kontierungsdaten an; Abschreibungslogik war damals ausdrücklich ausgenommen. Spätere, gesonderte Erweiterungen FR-023–026 sind maßgeblich für Aufteilung/Abschreibung und nicht rückwirkend Teil des ursprünglichen Auftrags. Prüfhinweise: paginierte Liste; Aufteilungen und vollständig als Abschreibung erfasste, nicht aufgeteilte Belege sichtbar kennzeichnen. |
+| FR-007 | Bestätigt / beauftragt | EÜR-Daten für benutzerdefinierten Zeitraum als PDF exportieren; geschützter Download nur für gültigen Zeitraum, vorhandene Dompdf-/PDF-Pipeline, keine neue Fremdabhängigkeit. Inhalt und Berechnungs-/Zeitraumregeln siehe Abschnitt 4.7 und offene Punkte. |
+| FR-008 | Bestätigt | Nach Ende eines Testmodus Rechnungen nicht einfach löschen, sondern über Storno-Prozess korrigieren. Löschpfad einschränken; Storno-Prozess vorhanden/definiert. |
+| FR-009 | Bestätigt / beauftragt | Anpassbare Rechnungsvorlagen über geeignetes Template-System. Erste Umsetzung dateibasierte Templates im Plugin-/Upload-Ordner, Template-Tab mit Bearbeitung/Neuerstellung und Live-Vorschau. Technologie nicht festgelegt; „Jinja“ war nur Beispiel. |
+| FR-010 | Bestätigt / beauftragt | Rechnungslogo und konfigurierbare Kopf-/Fußbereiche. Erste Umsetzung über Einstellungsseite inkl. Medienauswahl/Upload und Logogröße; UI/Template-Konzept kann später erweitert werden. Rechnungstitel und Stornobeleg-Titel separat konfigurierbar. |
+| FR-014 | Bestätigt | Produktivbetrieb: Stornierung darf keine Lücken im Rechnungsnummernkreis durch Entfernen erzeugen; nachvollziehbare Korrekturbelege statt Löschung/Nummernsprung. |
+| FR-015 | Bestätigt / beauftragt | Wiederverwendbarer PDF-Export, zunächst für Rechnungsvorschau auf Einstellungsseite. Geschützter Backend-Export-Endpoint; Schaltfläche „Vorschau-PDF exportieren“. Vorschau skaliert proportional zum verfügbaren Fenster-/Spaltenraum bis zu realistischer A4-Maximalbreite, nicht gestaucht und ohne unnötigen horizontalen Scrollbalken. Dompdf über lokal/verfügbare Autoloader, ohne Bindung an Fremdplugin. |
+| FR-016 | Bestätigt / beauftragt | „Verkäufe & Ausgangsrechnungen“ zeigt paginierte WooCommerce-Bestellungen mit Datum, Bestellnummer und Betrag; Standard 20 pro Seite, per Variable/Filter anpassbar. Als Basis späterer Buchhaltungsfunktionen kennzeichnen. |
+| FR-017 | Bestätigt / beauftragt | Sicherheitsabfrage vor Papierkorb/Endgültig-löschen auf WooCommerce-Bestellseiten: Einzel- und Mehrfachaktion inkl. HPOS-Ansicht. Bestätigung erforderlich; Abbrechen stoppt zuverlässig. |
+| FR-018 | Bestätigt / beauftragt | Die Verkäufe-Seite „Ausgangsrechnungen“ zeigt nur die Übersicht inklusive Bestellstatus; eine Tab-Navigation entfällt. Die bisherigen Einstellungen liegen im Tab „Ausgangsrechnungen“ der zentralen Einstellungsseite und speichern eine konfigurierbare Checkbox-Liste der für Bilanzierung berücksichtigten WooCommerce-Status. Die alte URL mit `tab=settings` wird dorthin weitergeleitet. Bestellungen mit nicht ausgewähltem Status bleiben sichtbar, Betrag wird durchgestrichen und mit `*` versehen; Erläuterung unter der Tabelle. Ein Statuswechsel zu `wc-cancelled` setzt den Betrag nicht eigenständig auf 0 €; Korrekturen werden über nachvollziehbare WooCommerce-Refunds gebucht. Einnahmen-Standardkonto aus aktiven Konten vom Typ „Einnahmen“ auswählen und als Plugin-Einstellung speichern; manuelle Kontenzuordnung je Bestellung möglich, sonst Standard verwenden; Zuordnung pro Bestellung speichern. Rechnung, Journal und EÜR nutzen denselben Einnahmenkonto-Resolver. Bei Rechnungserstellung wirksames Standardkonto als Bestellmetadatum speichern. Bestehende Rechnungen ohne/mit ungültiger Konto-Metadaten verwenden validierten Standardkonto-Fallback; gültige manuelle Zuordnungen bleiben erhalten. |
+| FR-019 | Bestätigt / beauftragt | Beim Speichern der Einstellungen in „PDF-Rechnung“ und im übergeordneten Tab „Nummernkreise“ WordPress-typisches grünes, ausblendbares Notice-Banner „Einstellungen gespeichert.“ oberhalb des Inhalts anzeigen (erfolgreiches Speichern über `options.php`). |
+| FR-020 | Bestätigt / beauftragt | Straße und Hausnummer in Rechnungsadresse als Einheit ohne Trennumbruch. Falls WooCommerce Hausnummer in `billing_address_2` liefert, vor Ausgabe mit `billing_address_1` zusammenführen; gilt in allen Rechnungstemplates und PDF/Vorschau. |
+| FR-021 | Bestätigt / beauftragt | Unter dem Template-Inhalt kleine Tabelle der wichtigsten Platzhalter: `{{invoice_number}}`, `{{date}}`, `{{customer_name}}`, `{{grand_total}}`, `{{#items}}...{{/items}}`, `{{{company_lines_html}}}`, `{{{header_text_html}}}`, `{{{footer_text_html}}}`. Weitere Platzhalter siehe FR-007/Umgebungseinstellungen. |
+| FR-022 | Bestätigt / beauftragt | Kontenverwaltung mit Tabs „Übersicht“/„Einstellungen“. Übersicht zeigt ausschließlich aktive Konten, paginiert: Nummer, Bezeichnung, Typ, optional verknüpfte Steuerkonten und Steuersätze; fehlende Verknüpfung verständlich anzeigen, vorhandene Nummer und Bezeichnung. Einstellungen erlauben berechtigten Benutzern Konto anlegen, bearbeiten, aktivieren/deaktivieren/löschen. Servervalidierung, Nonce/Capability, sichere POST-Verarbeitung, kontextgerechtes Escaping/Sanitization und WordPress-typische PRG-Rückmeldung. Keine Zustandsänderung nur per GET. Referenzregeln: Löschen/Deaktivieren bei Referenzen blockieren und referenzierende Konten nennen; keine Selbstreferenz, keine fehlende/inaktive Steuerkontoreferenz. Steuerprozentsatz nur erforderlich, wenn Steuerkonto gewählt ist; 0 % ist gültig. |
+| FR-023 | Bestätigt / beauftragt | Eingangsbeleg ist zentraler Originalrechnungs-Datensatz mit unveränderlicher interner `EB-...`-Nummer. Aufteilungs-/Abschreibungsdaten ergänzen den Beleg und ändern Nummernkreis/Originalnummer nicht. |
+| FR-024 | Bestätigt / beauftragt | Eingangsbeleg in mehrere buchhalterische Anteile aufteilen (z. B. Sofortaufwand und AfA-Anteile). Netto und Steuer getrennt gegen die jeweiligen Originalbelegwerte abgleichen; Cent-Rest dem letzten Anteil. Aufgeteilten Beleg nicht zusätzlich als ungeteilten Gesamtbetrag auswerten. |
+| FR-025 | Bestätigt / beauftragt | Jeder Abschreibungsfall verweist auf Quellbeleg und genau einen Aufteilungsanteil, erhält keine eigene Eingangsbelegnummer. Originalbeleg, Anteil und `EB-...` bleiben nachvollziehbar. |
+| FR-026 | Bestätigt / beauftragt | Je Abschreibungsfall Nutzungsdauer und Beginn erfassen. Manuell festgelegter abschreibungsfähiger Anschaffungs-/Herstellungskosten-Anteil linear über Nutzungsmonate verteilen; Restcent in letzten Monat. Backend-Übersicht je Fall mit Quellbeleg, Konto, Basisbetrag, Dauer, Zeitraum und aufklappbarem Monatsplan. Keine feste AfA-Liste/automatische Ermittlung des abzuschreibenden Betrags; keine Sonderabschreibungen. Automatische Vorbelegung und Quelldatum des Beginns offen. EÜR-Aufbereitung/PDF verwenden bestätigte Monatsplanbeträge und Zeitraumregel ohne Neuberechnung. |
+| FR-027 | Bestätigt / beauftragt | Eingangsbeleg im Bearbeitungsmodus über roten Storno-Button am Formularende stornieren; Bestätigung, anschließend in Übersicht behalten. Storno getrennt vom Zahlungsstatus; noncegeschütztes persistentes Stornomerkmal, sichtbar; gegen erneutes Speichern in UI und Datenhaltung sperren. Kein „Neueingabe“-Button. Ausschluss stornierter Beträge aus Bilanzierung wird später umgesetzt. |
+| FR-030 | Bestätigt / beauftragt | Read-only Journal: Verkäufe, Rückerstattungen, Eingangsbelege/Ausgaben und monatliche Abschreibungszeilen chronologisch mit Suche/Filtern, Summen und Drill-down. Filter Zeitraum/Konto/Art/Status konsistent; Summen exakt über vollständiges Filterergebnis, unabhängig von Pagination. Stornierte/anders markierte Datensätze bleiben sichtbar und per Status filterbar. Granularität und Datumslogik in Abschnitt 4.6. Journal ändert keine Quellbuchungen, Belege, Nummernkreise oder EÜR. |
+| FR-034 | Bestätigt / beauftragt | Optional generiertes Rechnungs-PDF an WooCommerce-Mail `customer_processing_order` anhängen; standardmäßig aus. Checkbox unter „Aktive Vorlage“. Nur bei aktivierter Option und echter `WC_Order` lesbares PDF anhängen; fehlt die gespeicherte Datei, wird sie vor dem Versand einmal mit unveränderter Nummer und unverändertem Rechnungsdatum am vorhandenen Pfad neu erzeugt. Erneuter Versand behält Nummer und gespeichertes PDF stabil. Bei PDF-Fehler Mail ohne Anhang versenden und WooCommerce-Logger sowie `error_log()` verwenden. `customer_on_hold_order` vorerst nicht berücksichtigen. |
+| FR-035 | Bestätigt / beauftragt | HPOS-kompatible Metabox „PDF-Rechnung“ in WooCommerce-Bestellbearbeitung. Screen-ID `wc_get_page_screen_id( 'shop-order' )`, ausschließlich `WC_Order`-Methoden und bestehende Rechnungsmetadaten. Bei vorhandenen Rechnungsmetadaten bleiben Nummer, Erstellungsdatum und Download-Link sichtbar, auch wenn die PDF-Datei fehlt; der Download-Link erzeugt sie einmal am gespeicherten Pfad mit derselben Nummer und demselben Rechnungsdatum neu. Erst ohne Rechnungsmetadaten wird „PDF-Rechnung erstellen“ angezeigt. Erstellen-Link ohne verschachteltes Formular. Erstellen/Download prüfen Nonce und `edit_shop_orders`; PDF bleibt durch Verzeichnisschutz/Admin-Handler vor Direktzugriff geschützt. Konkrete Fehler in Bestellansicht ausgeben und per `error_log()` protokollieren. |
+| FR-036 | Bestätigt / beauftragt | WooCommerce-Refunds erhalten eigene lückenlose Stornonummern, unabhängig vom Rechnungszähler; Standard `ST{YYYY}-{SEQ}`, Pflege als Tab „Nummernkreise“. Bestehende Refunds idempotent und batchweise nachnummerieren; fehlende Nummern optional lazy vergeben. Refund-Hook speichert `_wsb_credit_note_number` und zusätzliche Zähler-Metadaten ausschließlich über `WC_Order_Refund`; jede Teilrückerstattung eigene Nummer. Vergabe atomar mit DB-Lock in chronologischer Reihenfolge. Formatwechsel ändern vorhandene Nummern nicht. Journal-Belegnummer/Buchungstext referenziert Storno- bzw. Ursprungsrechnungsnummer. Alte PDF-Tab-URL auf „Nummernkreise“ weiterleiten. |
+| FR-037 | Bestätigt / beauftragt | Für jede Erstattung genau ein unveränderlicher Stornobeleg-PDF mit Stornonummer; Voll-/Teilrefund getrennt, Statusänderung allein erzeugt keinen Beleg. Refund-/Lazy-Download rendert bestehende Rechnungsvorlage mit Titel „Storno“, Erstattungsdatum, Ursprungsrechnung, negativen Refund-Positionen, Steuern und Grund; Refund-ID ist keine Belegnummer. Admin-Metabox und Journal bieten geschützten Download; Kunden-/Gastzugriff via Bestellbesitz bzw. Order-Key. Optionaler, standardmäßig deaktivierter `customer_refunded_order`-Anhang. Bei überschrittener Summe oder fehlender Datei keine Neuberechnung. Gelöschte Refund-Nummern bleiben via Tombstone gesperrt und im Journal als gelöscht erkennbar. Warnung „ohne Erstattung“ nur bei Status „Storniert/Erstattet“, nicht „In Wartestellung“. |
 
-### 3.7 Fachliche und rechtliche Prüfpunkte (vor Implementierung/Freigabe)
+### 4.2 Konten- und Firmeneinstellungen
 
-| ID | Typ | Prüfpunkt |
+- **Persistente Konten (DATA-006):** eigene Datenhaltung mit stabiler interner Konto-ID, eindeutiger Kontonummer, Aktiv-Status und referenziellen Steuerkonto-Verknüpfungen. Versionierte, idempotente Migration/Seeding von Standardkonten bei Neuinstallation/Migration: fehlende Standardkonten ergänzen, bestehende/bearbeitete Benutzerdatensätze nicht überschreiben; wiederholbar ohne Duplikate/Datenverlust.
+- **Firma:** bearbeitbare Felder Firmenname und Firmenanschrift aus bisherigen PDF-Einstellungen; zusätzlich Kontoinhaber, Bankname, IBAN, BIC, Kontonummer und Bankleitzahl/Sort Code. Schaltfläche importiert erstes gültiges Konto aus WooCommerce `woocommerce_bacs_accounts` in Formularfelder, ohne unmittelbar zu speichern. Bei fehlenden Daten verständliche Rückmeldung; bestehende Firmendaten bei Felderweiterung erhalten.
+- Das IBAN-Feld in „Firma“ zeigt nach clientseitiger Format-/Prüfsummenprüfung einen übersetzbaren Hinweis. Leere, kleingeschriebene oder mit Leerzeichen formatierte Eingaben beeinflussen das Speichern nicht; es gibt bewusst keine neue serverseitige Validierung oder Formularsperre.
+- PDF-Templates unterstützen `{{bank_account_name}}`, `{{bank_name}}`, `{{iban}}`, `{{bic}}`, `{{account_number}}`, `{{sort_code}}`. Platzhaltererklärung im Template-Editor ein-/ausklappbar.
+- **Abschreibungen:** Einstellungs-Tab enthält konfigurierbare GWG-Netto-Grenze, Standard `800,00 €`. Diese Einstellung implementiert für sich keine automatische GWG-Klassifikation, Abschreibungslogik oder Zuordnung. Die separat beauftragte AfA liest sie nicht als automatische Klassifikationsregel; jeder Fall wird bewusst mit individuellen Daten angelegt.
+- Bereits gespeicherte Firmendaten bleiben erhalten und werden weiter in Rechnungs-PDFs und EÜR-PDF-Auswertungen genutzt.
+
+### 4.3 Belege, Aufteilungen und Abschreibung
+
+- DATA-007: Aufteilungsanteile und Abschreibungsfälle sind Kinddaten eines bestehenden Eingangsbelegs; keine eigene Eingangsbelegnummer. Rückwärtskompatibel; bestehende nicht aufgeteilte Belege funktionieren weiter. Jeder Abschreibungsfall referenziert eindeutig Beleg und Anteil.
+- Aufteilungsanteile führen getrennte Netto-/Steuerbeträge. Jede Anteil-Kontierung braucht ein aktives Buchungskonto; Vorsteuer-/USt-Konten optional und wie beim bestehenden Beleg validiert. Abschreibungsfelder nur bei Anteilen vom Typ „Abschreibungsfall“ anzeigen. Zusätzliche Anteile ab dritter Zeile vor Speichern entfernbar. Option „Gesamten Beleg als Abschreibungsfall erfassen“ als eigener Listenpunkt; Detailfelder nur bei Aktivierung. Übersicht kennzeichnet Anteilzahl und nicht aufgeteilte, vollständig als Abschreibung erfasste Belege.
+- Netto- und Steueraufteilung getrennt gegen entsprechende berechnete Originalwerte prüfen. Bei Aufteilung/Monatsverteilung Cent-Rest jeweils dem letzten Anteil/Monat zuweisen.
+- Nach erstmaligem Speichern einer Aufteilung sind Belegsumme, Gesamtbeleg-Kontierung, Anteile und AfA-Fälle dieses Belegs nicht mehr änder-/löschbar. Erlaubte Metadaten-/Dateipflege darf Nummer oder historische Zuordnung nicht ändern.
+- Neuanlagen basieren auf Eingangsrechnungen; Bestandsanlagen werden in aktueller Version ignoriert. Nutzungsdauer je Fall, keine feste AfA-Liste, kein automatisches Ermitteln des abzuschreibenden Anteils, keine Sonderabschreibungen.
+
+### 4.4 Rechnungs-PDF, Templates und Versand
+
+- Rechnungsvorschau und Export verwenden gleiche PDF-/Dompdf-Pipeline; Vorschau wird als echtes PDF gerendert, damit Seitenumbrüche und Fußzeilenposition übereinstimmen. A4-Proportionen/Responsive-Verhalten gemäß FR-015.
+- Das unter „Nummernkreise“ gepflegte Datumsformat für `{DATE}` gilt zugleich für `{{date}}` in Rechnungs- und Stornobeleg-Vorschauen/PDFs. Leere oder nicht gesetzte Werte verwenden den dokumentierten Nummernkreis-Default.
+- Konfigurierbarer Kopftext erscheint im Rechnungs-Header, Fußtext als feste Fußzeile am Seitenende jeder Seite (auch mehrseitig); nicht im Inhaltsbereich.
+- WooCommerce-Versandkosten sind bei Betrag > 0 separate Rechnungsposition; Rechnungssumme bleibt WooCommerce-Bestellsumme. Live-JavaScript-Renderer und PDF-Renderer haben gleiche Versand-Platzhalter. Template-Editor dokumentiert `{{shipping_label}}` und `{{shipping_total}}` samt bedingter Section.
+- Fehlt Rechnungslogo in Template-Vorschau, ein Beispiel-Platzhalterbild anzeigen.
+- Rechnungsadresse: Straße und Hausnummer untrennbar, ggf. `billing_address_2` vor Ausgabe mit `billing_address_1` zusammenführen (FR-020).
+- Platzhalterübersicht enthält mindestens die in FR-021 aufgezählten Werte; zusätzliche Firmen-/Bank-/Versandplatzhalter siehe Abschnitte 4.2/4.4.
+
+### 4.5 EÜR-Datenaufbereitung und PDF-Export
+
+- Read-only Backend-Vorschau für frei wählbaren Zeitraum; konsolidiert nach den Einstellungen berücksichtigte WooCommerce-Verkäufe, Refunds, Eingangsbelege/Ausgaben und Kontenzuordnungen.
+- Verkäufe nach Status-Einstellungen in berücksichtigt/nicht berücksichtigt trennen. Umsatz wird nur anhand verifiziertem WooCommerce-Zahlungsdatum (`date_paid`) erfasst. Unbezahlte, fehlgeschlagene oder nicht eindeutig bezahlte Verkäufe sind keine Einnahmen und werden als Datenlücke markiert. Teil-/Vollrefunds separat nach Refund-Datum abziehen; Zahlung und Erstattung nicht doppelt zählen. Ein bloßer Statuswechsel zu `wc-cancelled` verändert den Betrag nicht.
+- Eingangsbelege zunächst nach Belegdatum berücksichtigen, unabhängig davon, ob bezahlt; spätere Zahlungs-/Cashflow-Regel offen. Beleg besitzt eigenes Zahlungsdatum; fehlende Bestandsdaten im Export als „Nicht erfasst“ kennzeichnen.
+- Netto, Steuer/Vorsteuer und Brutto separat zeigen, soweit Quelldaten zuverlässige Trennung erlauben; Summen nach Einnahmen-/Ausgabenkonto.
+- Nicht aufgeteilter Eingangsbeleg einmal berücksichtigen. Bei Aufteilung nur Sofortaufwand-Anteile je Anteils-Kontierung, kein voller Gesamtbeleg. AfA-Fälle separat als Betriebsausgabe/AfA: ausschließlich gespeicherte Monatsplanbeträge, deren Abschreibungsmonat den gewählten Zeitraum berührt; angebrochene Monate vollständig, nicht anteilig. Keine AfA-Neuberechnung; keine doppelte Erfassung als Sofortaufwand oder Gesamtbeleg. Restcent-Regel des vorhandenen Plans bleibt erhalten.
+- Vorschau und PDF verwenden identische gefilterte AfA-Summe sowie dieselben Fall-/Monatsdetails aus Quelle, Konto und Monatsplan.
+- Geschützter PDF-Download für gültigen Zeitraum über vorhandene Dompdf-/PDF-Pipeline. PDF kennzeichnet die Ausgabe als interne/vorbereitende Auswertung, nicht als amtliche Anlage EÜR oder steuerlich geprüfte Zuordnung.
+- PDF weist AfA-Monatssumme separat als Betriebsausgabe aus und zeigt je Fall Quellbeleg, Konto und berücksichtigte Monatsbeträge.
+- PDF enthält vollständige Vorgangslisten für Verkäufe, Refunds und Eingangsbelege/Ausgaben mit Zahlungs-/Refund-Datum, Beleg-/Rechnungsnummer, Beschreibung, Konto, Netto-, Steuer-, Bruttobetrag und USt-/Vorsteuersatz.
+- Amtliche EÜR-Zeilenzuordnungen, eigene AfA-Berechnung im PDF, Sonderabschreibungen und Steuerberatung sind außerhalb dieses Auftrags.
+
+<!-- TODO/FRAGE: Der frühere Abschnitt zur EÜR sagt „Eingangsbelege nach Belegdatum“ und berücksichtigt bezahlte wie unbezahlte Belege; der spätere PDF-Auftrag verlangt bei Verkäufen verifiziertes Zahlungsdatum und separate Refund-Daten. Für Ausgaben bleiben Zahlungs-/Belegdatum und Cashflow-Abgrenzung fachlich zu bestätigen; keine Regel über den dokumentierten Stand hinaus ableiten. -->
+
+### 4.6 Journal
+
+Read-only; keine Veränderung an Quellbuchungen, Belegen, Nummernkreisen oder bestehenden EÜR-Auswertungen. Filter/Suche nach Zeitraum, Konto, Art und Status; Drill-down zu Belegen/Details. Sichtbare Stornos/markierte Datensätze bleiben filterbar.
+
+| Journaltyp | Zeilengranularität | Datumslogik |
 |---|---|---|
-| OPEN-013 | Fachlicher Prüfpunkt | Rechtliche Anforderungen zu Aufbewahrung, Nachvollziehbarkeit und Stornierung verbindlich klären. |
-| OPEN-014 | Fachlicher Prüfpunkt | Keine ungeprüfte Aussage zur Rechts- oder Steuerkonformität treffen; Freigaben dokumentieren. |
-| OPEN-015 | Fachlicher Prüfpunkt | Verlässlichkeit und Nachvollziehbarkeit der E-Rechnungsdaten-Erkennung/Übernahme evaluieren und dokumentieren. |
-| OPEN-016 | Fachlicher Prüfpunkt | Inhaltliche/fachliche Validität von EÜR-Berechnungsregeln vor Export-Implementierung freigeben. |
+| Verkauf | Eine WooCommerce-Bestellung | Rechnungs-Ausstellungsdatum, Fallback Bestelldatum |
+| Rückerstattung | Eine negative Korrekturzeile je Refund | Erstattungs-/Erstellungsdatum des Refunds |
+| Nicht aufgeteilter Eingangsbeleg | Eine Zeile | Belegdatum |
+| Aufgeteilter Eingangsbeleg | Eine Zeile je Sofortaufwand-Anteil, ohne Gesamtbetrag | Belegdatum |
+| Abschreibung | Ausschließlich monatliche AfA-Zeilen; Anteilbetrag nicht zusätzlich führen | Datum des jeweiligen Monatsplans |
+
+Summen Netto/Steuer/Brutto umfassen exakt alle gefilterten sichtbaren Zeilen und werden über das vollständige Filterergebnis, nicht nur aktuelle Pagination, berechnet. Journal-AfA zeigt Monatsplanzeilen. EÜR verwendet dieselben gespeicherten Monatsplanbeträge gemäß eigener Zeitraumregel, unabhängig von Journal-Filtern/Pagination.
+
+**Umsetzungshinweis Zahlungseingänge:** Für WooCommerce-Verkäufe gilt ein positives, aus `WC_Order::get_date_paid()` gelesenes `date_paid` als verifiziertes Zahlungsdatum. Fehlt es, bleibt der Journalverkauf mit unveränderter Nummer und Rechnungs-/Bestelldatumslogik als „Unbezahlt“ sichtbar; in der EÜR wird er als Datenlücke statt als Einnahme ausgewiesen. Die Standard-WooCommerce-Integration bildet Teilzahlungen weder betragsmäßig noch als gesonderten Zahlungsstatus eindeutig ab. Deshalb werden hierfür in dieser Umsetzung keine zusätzlichen Betrags-, Status- oder EÜR-Regeln eingeführt; eine solche Erweiterung erfordert vorab eine bestätigte fachliche Anforderung.
+
+### 4.7 Refunds / Stornobelege
+
+FR-036/037: Refund-Nummer und PDF sind vom Rechnungsnummernkreis getrennt; je Refund eigene Nummer/PDF, Teilrefunds separat. Nummernvergabe chronologisch, atomar, vorhandene Nummern bei Formatwechsel nicht verändern; Tombstone erhält gelöschte Nummern. PDF unveränderlich und auf Refund gespeichert; weder Bestellstatus allein noch erneuter Versand darf neue Belege/Nummern erzeugen. Bei Refund-Summe über dem zulässigen Betrag oder fehlender Datei kein neuer PDF-Stand berechnen. Zugriffsregeln, Metadaten und Mail-Hooks siehe FR-036/037 im Abschnitt 4.1.
+
+## 5. Datenmodell, Datenbank und Migrationen
+
+Keine finale Tabellenstruktur ohne gesonderten Auftrag festlegen (DATA-005). Datenmodell muss schrittweise Phasenerweiterungen ohne inkonsistente Datenbrüche unterstützen (DATA-001); Integrität und Audit-Trail vorsehen, damit Änderungen/Zuordnungen historisch nachvollziehbar sind (DATA-003); Migrationen für spätere Phasen mitdenken (DATA-004). Voraussichtliche Objekte: Verkäufe, Ausgangsrechnungen, Eingangsbelege/Ausgaben, Kontierungen, Nummernkreise, Stornos (DATA-002).
+
+| ID | Festlegung |
+|---|---|
+| DATA-006 | Eigene persistente Kontenhaltung, interne stabile ID, eindeutige Kontonummer, Aktivstatus, Steuerkonto-Referenzen; versionierte, idempotente Standardkonto-Migration ohne Überschreiben von Benutzerdaten. |
+| DATA-007 | Aufteilungsanteile/AfA-Fälle als Kinddaten des Eingangsbelegs; Rückwärtskompatibilität; keine neue `EB-...`-Nummer; eindeutige Referenz Fall → Beleg und Anteil. |
+| DATA-008 | Vorschlag: steuerliche Berichtsmappings (z. B. EÜR/USt) je Steuerjahr versionieren, damit neue Zuordnungen alte Jahre nicht stillschweigend ändern. |
+| Zähler | FR-006 nennt eigene Counter-Tabelle und transaktionale Sperre für `EB-...`; bestehender Rechnungszählerstatus heißt `wp_small_business_invoice_counter_state`. Refund-Zähler/Metadaten siehe FR-036. Keine weiteren finalen Tabellen-/Spaltennamen dokumentiert. |
+| Anhänge | Belege außerhalb Mediathek, geschützter Upload-Unterordner, geschützte Downloads; Retention/Aufbewahrung fachlich offen. Rechnungs-PDF ebenfalls gegen Direktzugriff schützen (FR-035). |
+
+<!-- TODO/FRAGE: Früh festzulegende DB-Entscheidungen / Tabellen- und Migrationsstrategie klären (OPEN-012); finales Schema ausdrücklich nicht aus dieser Requirements-Datei ableiten. -->
+
+## 6. Bekannte Hooks, APIs, Metadaten und Dateinamen
+
+Nur in den Anforderungen ausdrücklich benannte Schnittstellen/Bezeichner; keine Vollständigkeitsbehauptung:
+
+- WooCommerce-Mail-Hooks: `customer_processing_order` (Rechnungsanhang, optional); `customer_refunded_order` (Stornobeleganhang, optional und standardmäßig deaktiviert). `customer_on_hold_order` wird vorerst nicht berücksichtigt.
+- WooCommerce-Daten/API: echte `WC_Order`-Instanz; Refund-Verarbeitung/-Metadaten ausschließlich über `WC_Order_Refund`; HPOS-Screen über `wc_get_page_screen_id( 'shop-order' )`; Capability `edit_shop_orders`.
+- Refund-Metadatum: `_wsb_credit_note_number`; zusätzliche Zähler-Metadaten vorgesehen, Namen nicht festgelegt.
+- WooCommerce-Firmendaten-Quelle: `woocommerce_bacs_accounts` (erstes gültiges Konto in Formularfelder importieren, nicht sofort speichern).
+- WooCommerce-Rechnungs-/EÜR-Daten: `date_paid`; Bestellstatus `wc-cancelled`; Bestell-Key für Gastzugriff.
+- PDF: Dompdf, vorhandene lokale/verfügbare Autoloader; `options.php` für spezifizierte Einstellungs-Notices.
+- Eingangsbelege: Nummer `EB-000001` (Schema `EB-...`); Stornonummernstandard `ST{YYYY}-{SEQ}`; Rechnungszählerstatus `wp_small_business_invoice_counter_state`.
+- Template-Platzhalter: siehe FR-021 und Abschnitte 4.2/4.4; HTML-Varianten `{{{company_lines_html}}}`, `{{{header_text_html}}}`, `{{{footer_text_html}}}`.
+
+<!-- TODO/FRAGE: Repository-Prüfung nötig, um tatsächliche registrierte Hooks, vollständige Meta-Key-Namen, DB-Tabellen, Endpoints, Capabilities und Filter/API-Verträge zu dokumentieren. -->
+
+## 7. Nicht beauftragte / spätere Erweiterungen
+
+Diese Punkte erweitern den Umsetzungsumfang nicht automatisch:
+
+| ID | Status | Inhalt / Grenze |
+|---|---|---|
+| FR-011 | Vorschlag (später) | QR-Codes für SEPA- oder PayPal-Zahlungen auf Rechnungen. |
+| FR-012 | Vorschlag (später) | Erkennung maschinenlesbarer E-Rechnungsdaten aus hochgeladenen PDFs mit Feldvorbefüllung; nur bei zuverlässiger Erkennung und mit Benutzerprüfung. |
+| FR-013 | Vorschlag, teilweise konkretisiert | Kontierung/Kontenrahmen und Abschreibungsvarianten (z. B. GWG). Beauftragte Basisfälle zu Aufteilungen/AfA sind FR-023–026; weitere Kontenrahmen-/AfA-Varianten bleiben Vorschlag. |
+| FR-028 | Vorschlag (später) | Geführte Ersteinrichtung für Unternehmensprofil, Geschäftsjahr, grundlegende Steuer-/USt-Einstellungen und Startkonten; Mindestparameter vor erster Buchung, Startsetup ohne DB-Handarbeit. |
+| FR-029 | Vorschlag (später) | Wiederkehrende Buchungsvorlagen, ggf. aus Buchungen abgeleitet; mindestens Konto, Steuerbehandlung, Betrag, Beschreibung. Änderung der Vorlage verändert keine vorhandenen Buchungen. |
+| FR-031 | Nicht vorgesehen | Separater USt-VA-Arbeitsbericht für Bemessungsgrundlagen/Steuerbeträge nach Zeitraum und Mapping; bis Änderungsauftrag nicht umsetzen/priorisieren. OPEN-024: auch Zuordnungsfelder und Prüfregeln derzeit nicht festlegen. |
+| FR-032 | Vorschlag (später) | Anlagenverzeichnis mit Anlagenstamm, Verlauf und periodischen Auswertungen; Quellbeleg-Verknüpfung, reproduzierbar je Geschäftsjahr, als Arbeitsdokument exportierbar. Verbindliche Ausweislogik offen (OPEN-025). |
+| FR-033 | Vorschlag (später) | Strukturierter Import/Export mindestens CSV, optional XML/JSON; Feldzuordnung, Vorschau, Fehlerprotokoll, protokollierte Läufe, Dublettenhinweise, maschinenlesbare nachvollziehbare Versionierung. |
+| DATA-008 | Vorschlag (später) | Berichtsmappings je Steuerjahr versionieren; keine stille Rückwirkung auf alte Jahre. |
+
+## 8. Annahmen, offene Fragen und Prüfpunkte
+
+### 8.1 Annahmen / geklärte Sachstände
+
+| ID | Status | Sachstand |
+|---|---|---|
+| OPEN-001 | Geklärt (V1) | V1 startet mit Plugin-Grundgerüst und ersten Admin-Menüs; ungenutzte Menüs dürfen „Implemented Later“ zeigen. Erweiterung nur per Auftrag. |
+| OPEN-002 | Geklärt (Voraussetzung) | Funktionierende und konfigurierte WordPress-Installation erforderlich. |
+| OPEN-003 | Annahme | Fachentscheidungen zu E-Rechnung, Kontierung und Abschreibung nicht final; Freigabe vor Implementierung. |
+| OPEN-004 | Geklärt / Verweis | Redundanter Verweis auf OPEN-001; hier aus ID-/Historiengründen erhalten. |
+| OPEN-011 | Geklärt / umgesetzt laut Dokumentation | Geschützter Upload-Unterordner, keine Mediathek, capability-/noncegeschützte Admin-Downloads. ZIP umfasst alle gespeicherten Eingangsbelege mit interner `EB-...`-Nummer im Dateinamen. Bei fehlender/unlesbarer Datei kein unvollständiges Archiv; ursprüngliche Spezifikation nennt auch Abbruch bei leerem Belegbestand oder fehlender ZIP-Unterstützung mit verständlichem Hinweis. Retention/Aufbewahrung bleibt OPEN-013. |
+| OPEN-018 | Geklärt | Netto- und Steueranteile getrennt gegen entsprechende berechnete Originalbelegwerte abgleichen. |
+| OPEN-019 | Geklärt | Jeder Anteil benötigt aktives Buchungskonto; Vorsteuer-/USt-Konto optional und nach bisheriger Belegvalidierung. |
+| OPEN-020 | Geklärt | Restcent bei Betrags-/Monatsverteilung dem letzten Anteil/Monat zuweisen. |
+| OPEN-021 | Geklärt | Nach erster Speicherung der Aufteilung sind Summe, Gesamt-Kontierung, Anteile und AfA-Fälle unveränderlich/unlöschbar; zulässige Metadaten-/Dateipflege ändert weder Nummer noch Historie. |
+| OPEN-022 | Geklärt / beauftragt | In EÜR-Auswertung Sofortaufwand-Anteile einmalig nach Belegdatum/Kontierung. AfA separat und ausschließlich gespeicherte Monatsplanbeträge, deren Abschreibungsmonat Zeitraum berührt; angebrochene Monate voll, kein Anteil. Nie zusätzlich Sofortaufwand oder voller Originalbeleg. |
+| OPEN-023 | Geklärt (Scope) | FR-023–026 separat beauftragt; nicht rückwirkender Bestandteil früherer Aufträge. |
+| OPEN-024 | Nicht vorgesehen / ignorieren | USt-VA-Arbeitsbericht-Felder und Prüfregeln derzeit nicht entscheiden oder umsetzen. |
+
+### 8.2 Offene fachliche/technische Fragen
+
+| ID | Status | Frage / geklärter Teil |
+|---|---|---|
+| OPEN-005 | Teilweise offen | Festgelegt: produktives Storno erzeugt keine Nummernlücken; Nummernkreisformat ist konfigurierbar mit Datums-/Sequenz-Platzhaltern und Beispielvorschau. Offen: Präfix-Policies, Jahreswechsel, Wiederanlaufregeln. |
+| OPEN-006 | Teilweise offen | Recherchebasis zu E-Rechnung vorhanden (Abschnitt 8.3). Projektentscheidung ausstehend: Formate/Profile (z. B. XRechnung/ZUGFeRD), Validierungsregeln und Benutzeranzeige „PDF + XML“. |
+| OPEN-007 | Teilweise geklärt | Aktuell Kontenverwaltung mit gelieferten Standardkonten und enthaltenen Kontotypen. Offen: weitere Kontenrahmen/Typ-Sets und Auswahl-/Mappingkonzept. |
+| OPEN-008 | Teilweise geklärt | GWG-Grenze konfigurierbar, Standard `800,00 € netto`; Nutzungsdauer pro Fall, keine fixe AfA-Liste; Bestandsanlagen ignoriert, Neuanlagen aus Eingangsrechnungen; keine eigene `EB-...`-Nummer; keine Sonder-AfA; Basisanteil manuell linear verteilt. Offen bleibt automatische Vorbelegung des AfA-Beginns einschließlich Quelldatum. |
+| OPEN-009 | Offen | Wann endet der Testmodus und welche Bedingungen steuern den Wechsel in den Produktivmodus? |
+| OPEN-010 | Offen | Welche Berechnungsregeln und Inhalte muss der EÜR-PDF-Export konkret enthalten? Der beauftragte Stand in FR-007/Abschnitt 4.5 ergänzt Umfang, ersetzt aber keine fachliche Freigabe. |
+| OPEN-012 | Offen | Welche DB-Entscheidungen früh festlegen, um spätere Migrationen zu minimieren? |
+| OPEN-017 | Offen | Fachlich klären, ob Storno-/Korrekturbelege und Sonderfälle (z. B. Teilrefunds) für Bilanzierungsrelevanz gesonderte Regeln benötigen. Keine Aussage zur Steuerkonformität. |
+| OPEN-025 | Offen | Verbindliche fachliche Regeln und Ausweislogik für Anlagenverzeichnis je Steuerjahr? |
+| — | Offen / zu bestätigen | Zeitraum- und Zahlungslogik der Eingangsbelege: Vorbereitung berücksichtigt bezahlte und unbezahlte nach Belegdatum; PDF-Spezifikation erfasst Zahlungsdatum und markiert fehlende Werte als „Nicht erfasst“. Cashflow-Regel bleibt ausdrücklich offen. |
+| — | Offen / zu bestätigen | Versionen, Plugin-Dateistruktur und genaue Hooks/APIs/DB-Objekte sind nicht vollständig aus dieser Requirements-Datei ableitbar. |
+
+### 8.3 Fachliche/rechtliche Prüfpunkte vor Implementierung/Freigabe
+
+| ID | Prüfpunkt |
+|---|---|
+| OPEN-013 | Anforderungen zu Aufbewahrung, Nachvollziehbarkeit und Stornierung rechtsverbindlich klären. |
+| OPEN-014 | Keine ungeprüfte Rechts-/Steuerkonformitätsbehauptung; Freigaben dokumentieren. |
+| OPEN-015 | Verlässlichkeit/Nachvollziehbarkeit der Erkennung und Übernahme von E-Rechnungsdaten evaluieren und dokumentieren. |
+| OPEN-016 | Fachliche Validität der EÜR-Berechnungsregeln vor Export-Implementierung freigeben. |
+
+### 8.4 Recherchebasis zu OPEN-006 (nicht rechtsverbindlich)
+
+- [UStG § 14 – Ausstellung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14.html): Recherchebasis der Ausgangsdokumentation zu strukturiertem elektronischem Format, Pflichtangaben und maschineller Verarbeitung.
+- [UStG § 27 Abs. 38 – Übergangsregelungen](https://www.gesetze-im-internet.de/ustg_1980/__27.html): gestaffelte Übergangsregeln.
+- [BMF-FAQ zur obligatorischen E-Rechnung](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html): laut Ausgangsdokumentation Orientierung zur B2B-E-Rechnung ab 2025; FAQ selbst nicht bindend.
+
+Aus dieser Recherche folgen ohne weiteren Auftrag keine finalen Rechtsaussagen. Vor produktiver Umsetzung fachlich/rechtlich prüfen.
+
+## 9. Entwicklungs- und Testhinweis
+
+`reset-tests.php` im WordPress-Root ist ein Entwicklungs-/Testhilfsskript. Es setzt den Rechnungszählerstatus `wp_small_business_invoice_counter_state` zurück und entfernt zugeordnete Rechnungsnummern-/PDF-Metadaten an WooCommerce-Bestellungen. Keine reguläre Produktivfunktion; bei bereits ausgestellten Rechnungen auf Produktivsystemen nicht einsetzen.
+
+## 10. Changelog und Dokumentationspflege
+
+Bei genehmigten Änderungen: Datum, betroffene ID(s), Änderung/Auswirkung und Freigabestatus ergänzen. Bestehende Einträge nicht löschen, wenn sie für Scope, Migration oder Historie nötig sind. Nachfolgende Einträge nach diesem Muster anfügen:
+
+```text
+### YYYY-MM-DD — [IDs]
+- Änderung:
+- Status/Auftrag:
+- Betroffene Bereiche / offene Punkte:
+```
+
+### Übernommene Dokumentationshistorie der Ausgangsdatei
+
+- **Ausgangsstand, Abschnitte 1–6:** Zweck, Umfangsgrenze, Anforderungen/Status, Annahmen und offene Fragen, E-Rechnungsrecherche, Änderungsregel und `reset-tests.php`-Hinweis.
+- **Nachtrag Abschnitte 7–8:** Admin-Klasse in zentrale Klasse und spezialisierte Traits aufgeteilt; FR-018 samt Status-, Bilanzierungs-, Einnahmenkonto- und Resolver-Regeln ergänzt.
+- **Nachtrag Abschnitte 9–10:** FR-022/DATA-006 Kontenverwaltung und Persistenz; FR-006 Verwaltung von Eingangsbelegen, `EB-...`-Zähler, Upload/ZIP-Schutz und Abgrenzung der späteren AfA-Erweiterung ergänzt.
+- **Nachtrag Abschnitt 11:** EÜR-Datenaufbereitung inkl. Status, Beleg-/Zahlungslogik, Konten, Aufteilung und gespeicherter AfA-Monatspläne beauftragt.
+- **Nachträge Abschnitte 12–14:** FR-007 PDF-Ausgabe, Versand-/Erstattungs-/Rechnungsdarstellung, Firma/Bankdaten und Template-Platzhalter, Navigationsneuordnung sowie konfigurierbare GWG-Grenze ergänzt.
+- **Nachtrag Abschnitt 15:** Funktionsabgleich: FR-028/029/032/033, DATA-008 und OPEN-025 als spätere Vorschläge; FR-030 separat beauftragt; FR-031/OPEN-024 nicht vorgesehen. Keine bestätigten Anforderungen entfernt.
+- **Nachtrag Abschnitt 16:** FR-030 Journal mit Read-only-Grenze, Granularität, Datumslogik, Pagination-unabhängigen Summen und AfA-Regeln ergänzt.
+
+### 2026-12-05 — [FR-007, FR-036, FR-037]
+- Änderung: EÜR-Vorschau und EÜR-PDF verwenden für Erstattungen ausschließlich die gespeicherte Stornobelegnummer aus `_wsb_credit_note_number`; die WooCommerce-Refund-ID bleibt internes Feld. Fehlende Stornobelegnummern werden leer ausgegeben und als Datenlücke gemeldet.
+- Status/Auftrag: Beauftragt und umgesetzt; die Nummernvergabe selbst bleibt unverändert.
+- Betroffene Bereiche / offene Punkte: Keine neue Vergabelogik oder Änderung bestehender Nummern. Die bestehende Datenlücken-Warnung in Vorschau und PDF wird verwendet.
+
+### 2026-12-05 — [FR-034, FR-035]
+- Änderung: Ausgestellte Rechnungs-PDFs werden bei Übersicht- und Metabox-Downloads unverändert aus dem geschützten Speicher gestreamt. Ein gespeicherter, aber fehlender/unlesbarer Pfad wird als Fehler geloggt und nicht neu erzeugt.
+- Status/Auftrag: Beauftragt und umgesetzt; Stornobeleg-Downloads behalten bereits dasselbe Unveränderlichkeitsverhalten. EÜR-PDFs sind weiterhin je Exportzeitpunkt neu berechnete Vorbereitungsberichte und keine gespeicherten ausgestellten Belege.
+- Betroffene Bereiche / offene Punkte: Erzeugung bleibt nur für Bestellungen ohne gespeicherten PDF-Pfad zulässig. Keine Änderung an Rechnungsnummern oder Stornonummern.
+
+### 2026-12-05 — [FR-020, FR-037]
+- Änderung: Rechnungen und Stornobelege verwenden dieselbe gemeinsame Aufbereitung der WooCommerce-Bestelladresse. Eine allein in `billing_address_2` gespeicherte Hausnummer wird mit der Straße verbunden; sonstige Zusätze bleiben eigene Zeilen und leere Felder erzeugen keine Leerzeile.
+- Status/Auftrag: Beauftragt und umgesetzt; das bestehende Rechnungsformat bleibt unverändert.
+- Betroffene Bereiche / offene Punkte: Weitere Dokumenttypen mit separatem Kundenadressaufbau wurden nicht gefunden; EÜR verwendet keine Kundenadresse.
+
+### 2026-12-05 — [FR-018, FR-037]
+- Änderung: Die Einstellung „Stornierte Rechnungen als Null (0 €) bilanzieren“ wurde entfernt. `wc-cancelled` verändert Buchungsbeträge nicht mehr ohne Refund; nachvollziehbare Korrekturen erfolgen ausschließlich über WooCommerce-Erstattungen.
+- Status/Auftrag: Nach fachlicher Prüfung beauftragt und umgesetzt.
+- Betroffene Bereiche / offene Punkte: Die Statusauswahl für bilanzierte Verkäufe bleibt unverändert. Bestehende gespeicherte Altwerte der entfernten Option werden nicht mehr ausgewertet.
+
+### 2026-12-06 — [FR-015, FR-036, FR-037]
+- Änderung: Das in „Nummernkreise“ gespeicherte Datumsformat für `{DATE}` steuert zusätzlich `{{date}}` in Rechnungsvorschau, Rechnungs-PDF und Stornobeleg-PDF; das globale WordPress-Datumsformat wird dafür nicht mehr unabhängig verwendet.
+- Status/Auftrag: Nach Ursachenanalyse ausdrücklich beauftragt und umgesetzt; auch die Beschreibung im Einstellungsfeld wurde entsprechend präzisiert.
+- Betroffene Bereiche / offene Punkte: Bereits ausgestellte und gespeicherte PDFs bleiben unverändert und werden nicht rückwirkend neu gerendert. Neue Vorschauen und erst anschließend erzeugte PDFs verwenden das Plugin-Datumsformat.
+
+### 2026-12-06 — [FR-010]
+- Änderung: Auf der Einstellungsseite „Firma“ wird neben dem IBAN-Feld eine clientseitige Format- und Prüfsummenprüfung mit lokalisierbaren Grün-/Rot-Hinweisen ausgeführt.
+- Status/Auftrag: Beauftragt und umgesetzt; das Speichern wird nicht blockiert und es wurde keine serverseitige IBAN-Prüfung ergänzt.
+- Betroffene Bereiche / offene Punkte: Prüfung beim Laden, bei `blur` und `change`; Leerfeld bleibt neutral, Leerzeichen und Kleinbuchstaben werden toleriert. Es werden keine gespeicherten Daten verändert.
+
+### 2026-12-06 — [FR-034, FR-035]
+- Änderung: Fehlende oder nicht lesbare Rechnungs-PDFs werden bei Download und aktivem E-Mail-Anhang einmal pro Request aus den vorhandenen Rechnungsdaten neu erzeugt. Vorhandene Rechnungsnummer, Rechnungsdatum und gespeicherter relativer Pfad bleiben unverändert; nur vollständig nummernlose Rechnungen verwenden die bisherige neue Nummernvergabe.
+- Status/Auftrag: Beauftragt und umgesetzt. Die Metabox behält bei vorhandenen Rechnungsmetadaten den Download-Button; dessen Klick regeneriert und liefert die Datei aus.
+- Betroffene Bereiche / offene Punkte: Erzeugungsfehler zeigen einen konkreten Ursachenhinweis und werden per `error_log()` sowie, soweit verfügbar, über den WooCommerce-Logger protokolliert. Direkte Dateizugriffe und bestehende Nonce-/Capability-Prüfungen bleiben unverändert.
+
+### 2026-12-06 — [FR-015, FR-020, FR-034, FR-035]
+- Änderung: Die Rechnungsvorschau in den PDF-Einstellungen verwendet ausschließlich die jüngste geeignete ausgestellte Rechnung. Als Aktualitätskriterium gilt der gespeicherte Rechnungs-Erstellzeitpunkt `_wp_small_business_invoice_issued_at` absteigend; bei Altbestand ohne Zeitstempel dient das Bestellerstellungsdatum, bei Gleichstand die Bestell-ID. Bestellung und aktuelle Rechnungsadresse werden über die WooCommerce-Order-API frisch geladen und gemeinsam gemäß FR-020 aufbereitet.
+- Status/Auftrag: Nach Ursachenanalyse ausdrücklich beauftragt und umgesetzt.
+- Betroffene Bereiche / offene Punkte: Geeignet sind Bestellungen mit persistierter Rechnungsnummer und mindestens einer Rechnungsposition. Vorschau und Vorschau-Export erzeugen oder verändern gespeicherte Rechnungs-PDFs nicht; bereits ausgestellte Dateien bleiben unverändert.
 
 ---
 
-## 3.8 Recherchebasis zu OPEN-006 (nicht rechtsverbindlich)
+## Anhang A. ID-Register
 
-- [UStG §14 – Ausstellung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14.html): Definition der E‑Rechnung als strukturiertes elektronisches Format, Pflichtangaben, Anforderungen an Verarbeitung.
-- [UStG §27 Abs. 38 – Übergangsregelungen](https://www.gesetze-im-internet.de/ustg_1980/__27.html): zeitlich gestaffelte Übergänge für zulässige Rechnungsformen.
-- [BMF FAQ zur obligatorischen E‑Rechnung](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html): aktuelle Orientierung zu B2B-E-Rechnung seit 2025 (Hinweis: FAQ selbst ohne Bindungswirkung).
+Dieses Register dient dem schnellen Auffinden; normative Details stehen in den Abschnitten 4–8.
 
-Aus dieser Recherche werden ohne zusätzlichen Auftrag **keine** finalen Rechtsaussagen abgeleitet; vor produktiver Umsetzung ist fachlich/rechtlich zu prüfen.
-
----
-
-## 4) Gesamtumfang vs. initiale Umsetzung
-
-- **Gesamtvision:** Backend-Menüs, WooCommerce-Verarbeitung, Ausgangs- und Eingangsrechnungen, Kontierung/Abschreibung, Testmodus/Storno, EÜR-Export, spätere Erweiterungen.
-- **Initiale Umsetzung (V1):** Grundgerüst des Plugins mit ersten Backend-Menüpunkten; noch nicht genutzte Menüpunkte können „Implemented Later“-Seiten anzeigen (siehe OPEN-001/OPEN-004).  
-  Darüber hinaus werden ohne explizite Priorisierung keine zusätzlichen Funktionspakete automatisch umgesetzt.
-
----
-
-## 5) Änderungsregel für dieses Dokument
-
-Bei jedem freigegebenen Änderungsauftrag sind betroffene IDs zu aktualisieren, neue Anforderungen mit neuer ID zu ergänzen und erledigte offene Fragen als geklärt zu markieren.
-
-
----
-
-## 6) Entwicklungs-/Debug-Hinweis (nicht produktiv)
-
-- Für Entwicklungs- und Testumgebungen existiert das Hilfsskript `reset-tests.php` im WordPress-Root.
-- Zweck: Zurücksetzen des Rechnungszähler-Status (`wp_small_business_invoice_counter_state`) sowie Entfernen der zugeordneten Rechnungsnummern-/PDF-Metadaten an WooCommerce-Bestellungen.
-- Das Skript ist **nicht** als reguläre Produktivfunktion vorgesehen und darf bei bereits ausgestellten Rechnungen in produktiven Systemen nicht eingesetzt werden.
-
-## 7) Strukturübersicht: Aufteilung der Admin-Klasse
-
-Zur besseren Wartbarkeit wurde die bisher stark gewachsene Admin-Implementierung in fachliche Teil-Dateien aufgeteilt.
-
-- `includes/class-wp-small-business-admin.php`
-  - zentrale Admin-Klasse, Hook-Registrierung, gemeinsame Einstellungen/Services, Nummernvergabe- und PDF-Kernlogik
-  - bindet die spezialisierten Traits ein
-- `includes/admin/trait-wp-small-business-admin-sales-overview.php`
-  - Darstellung und Ablauf der Seite "Verkäufe & Ausgangsrechnungen"
-  - Pagination/Tabellen-Rendering, Statusmeldungen, chronologische Batch-Vergabe fehlender Rechnungsnummern
-- `includes/admin/trait-wp-small-business-admin-invoice-settings-page.php`
-  - Darstellung der Seite "PDF-Rechnungen" (Tabs: Einstellungen, Templates, Nummernkreis)
-  - Formulare, Felder, Hinweis-/Fehlerausgaben im Settings-Kontext
-
-Ziel der Aufteilung ist ausschließlich die bessere Strukturierung der bestehenden Logik ohne funktionale Erweiterung durch diese Architekturmaßnahme.
-## 8) Nachtrag: FR-018 (beauftragt)
-
-- **FR-018 (Bestätigt, beauftragt):** Auf der Seite „Verkäufe & Ausgangsrechnungen“ gibt es Tabs („Übersicht“, „Einstellungen“). Die Übersicht zeigt zusätzlich den WooCommerce-Bestellstatus. Im Einstellungs-Tab wird eine konfigurierbare Checkbox-Liste der für die Bilanzierung zu berücksichtigenden WooCommerce-Status gespeichert. Rechnungen mit nicht ausgewähltem Status bleiben sichtbar, ihr Betrag wird jedoch in der Tabelle durchgestrichen und mit `*` markiert; unterhalb der Tabelle wird der Stern erläutert.
-
-- **FR-018-Erweiterung (Bestätigt, beauftragt):** Im Einstellungs-Tab kann optional aktiviert werden, dass stornierte Rechnungen (`wc-cancelled`) in der Bilanzierung als 0 € behandelt werden. In diesem Fall zeigt die Übersichtsseite bei der betroffenen Bestellung den originalen Betrag durchgestrichen und daneben `0 €`.
-
-- **FR-018-Erweiterung (Bestätigt, beauftragt):** Im Einstellungs-Tab der Seite „Verkäufe & Ausgangsrechnungen“ gibt es eine Auswahl für das Standardkonto der Einnahmen. Die Auswahl verwendet aktive Konten vom Typ „Einnahmen“ aus der Kontenverwaltung; der Wert wird als Plugin-Einstellung gespeichert.
-- **FR-018-Erweiterung (Bestätigt, beauftragt):** In der Übersicht der Seite „Verkäufe & Ausgangsrechnungen“ ist je Bestellung eine manuelle Zuordnung des Einnahmenkontos möglich. Ohne manuelle Zuordnung wird das konfigurierte Standard-Einnahmenkonto verwendet; die Zuordnung wird pro Bestellung gespeichert.
-- **FR-018-Datenfluss:** Ausgangsrechnung, Journal und EÜR verwenden denselben Resolver für das Einnahmenkonto. Das bei Rechnungserstellung wirksame Standardkonto wird als Bestellmetadatum gespeichert. Bestehende Rechnungen ohne oder mit ungültigem Konto-Metadatum verwenden den validierten Standardkonto-Fallback; bestehende gültige manuelle Zuordnungen bleiben erhalten.
-
-- Hinweis: OPEN-017 ist zentral in Abschnitt 3.6 geführt.
-
-## 9) Nachtrag: FR-022 (beauftragt)
-
-- **FR-022 (Bestätigt, beauftragt):** Neuer Admin-Bereich „Kontenverwaltung“ mit Tabs „Übersicht“ und „Einstellungen“.
-  - **Übersicht:** zeigt ausschließlich aktive Konten in einer paginierten Tabelle mit den Spalten Kontonummer, Bezeichnung, Typ, Vorsteuerkonto, Vorsteuer-Prozentsatz, Umsatzsteuerkonto, Umsatzsteuer-Prozentsatz.
-  - **Einstellungen:** erlaubt Anlegen, Bearbeiten, Aktivieren, Deaktivieren und Löschen von Konten.
-  - **Validierung/Sicherheit:** serverseitige Validierung, Nonce-Schutz, Capability-Prüfung, sichere POST-Verarbeitung, kontextgerechtes Escaping/Sanitization.
-  - **Referenzregeln:** kein Löschen/Deaktivieren bei bestehenden Referenzen; keine Selbstreferenzen; keine Referenzen auf nicht vorhandene oder inaktive Steuerkonten; Referenzkonflikte werden verständlich inkl. referenzierender Konten ausgegeben.
-  - **Steuerprozentsätze:** Prozentwert ist nur bei gesetzter Steuerkonto-Verknüpfung erforderlich; `0` ist ein gültiger Wert.
-
-- **DATA-006 (Bestätigt, beauftragt):** Persistente Konten-Datenhaltung mit interner ID und versionierter, idempotenter Migration/Seeding für Standardkonten.
-
-## 10) Nachtrag: FR-006 (beauftragt)
-
-- **FR-006 (Bestätigt, beauftragt):** Eingangsrechnungen/Ausgaben werden im Backend verwaltet.
-  - Die Verwaltung ist in die Tabs „Übersicht“ und „Ausgabe erfassen“ gegliedert und bietet dort eine paginierte Liste sowie ein Formular zum Anlegen und Bearbeiten.
-  - Für Aufteilungsanteile werden Netto- und Steuerbetrag getrennt bezeichnet und in € erfasst. Abschreibungsdaten werden nur für Anteile der Art „Abschreibungsfall“ angezeigt; versehentlich hinzugefügte Anteile ab der dritten Zeile können vor dem Speichern entfernt werden. Alternativ erscheint „Gesamten Beleg als Abschreibungsfall erfassen“ als eigener Listenpunkt; seine Detailfelder sind bei nicht aktivierter Option ausgeblendet. Eine Abschreibung kann so den vollständigen, nicht aufgeteilten Beleg erfassen.
-  - Die Übersicht kennzeichnet aufgeteilte Eingangsbelege mit der Anzahl ihrer Anteile sowie nicht aufgeteilte, vollständig als Abschreibung erfasste Belege.
-  - Erfasst werden Belegdatum, aktives Buchungskonto, optionales Vorsteuer-/USt-Konto, externe Lieferantenbeleg-ID, Beschreibung, Betrag, Umsatzsteuerdarstellung und Zahlungsstatus.
-  - Jeder Datensatz erhält dauerhaft eine interne Nummer im Format `EB-000001`; Nummern werden in einer eigenen Counter-Tabelle innerhalb einer Datenbanktransaktion mit Sperre vergeben. Die Nummer wird beim Bearbeiten nie verändert und bereits verwendete Nummern werden nicht wiederverwendet.
-  - Belege können optional als PDF, JPG, PNG oder WebP mit maximal 10 MB hochgeladen werden.
-  - Belege werden außerhalb der WordPress-Mediathek in einem privaten Upload-Unterordner gespeichert und nur über nonce- und capabilitygeschützte Admin-Routen bereitgestellt. Berechtigte Benutzer können zusätzlich alle gespeicherten Belegdateien gesammelt als ZIP herunterladen.
-  - Abschreibungslogik bleibt ausdrücklich außerhalb dieses Umsetzungsschritts. Das Datenmodell enthält ausschließlich erweiterbare allgemeine Beleg- und Kontierungsdaten; ein späteres Anschaffungs-/Abschreibungsmodell kann über zusätzliche Felder oder Tabellen ergänzt werden.
-  - Erweiterungen um Abschreibungsfälle und Aufteilung gemischter Rechnungen wurden mit FR-023 bis FR-026 separat beauftragt und sind keine rückwirkende Änderung dieses ursprünglichen FR-006-Auftrags.
-
-- **OPEN-011 (Geklärt, beauftragt und umgesetzt):** Für Eingangsrechnungen/Ausgaben verwendet die Umsetzung einen geschützten Unterordner unter dem WordPress-Upload-Basisverzeichnis, keine Medienbibliothek und capability-/noncegeschützte Admin-Download-Routen. Der Bulk-Download erzeugt ein ZIP aller gespeicherten Belegdateien mit `EB-...`-Nummer im Dateinamen; bei fehlenden Dateien, leerer Belegablage oder nicht verfügbarer ZIP-Unterstützung wird verständlich abgebrochen. Retention und rechtliche Aufbewahrung bleiben als separate fachliche Prüfpunkte offen.
-
-## 11) Nachtrag: EÜR-Datenaufbereitung (beauftragt)
-
-- Die Seite „EÜR-Datenaufbereitung“ ist eine read-only Backend-Vorschau für einen frei wählbaren Zeitraum.
-- Sie konsolidiert konfigurationsrelevante WooCommerce-Verkäufe, Eingangsrechnungen/Ausgaben sowie die jeweilige Kontenzuordnung.
-- Verkäufe werden anhand der vorhandenen Status-Einstellungen in „berücksichtigt“ und „nicht berücksichtigt“ getrennt. Die bestehende Storno-/0-€-Option wird angewendet.
-- Eingangsbelege werden nach Belegdatum einbezogen. Für diesen Vorbereitungsschritt werden sowohl bezahlte als auch noch nicht bezahlte Eingangsbelege berücksichtigt; eine spätere Zahlungs-/Cashflow-Regel bleibt offen.
-- Die Vorschau zeigt Netto-, Steuer-/Vorsteuer- und Bruttobeträge sowie Summen nach Einnahmen-/Ausgaben-Konto.
-- Bei aufgeteilten Eingangsbelegen wird statt des Original-Gesamtbetrags ausschließlich jeder Sofortaufwand-Anteil einmal in seiner Anteils-Kontierung berücksichtigt.
-- Vorhandene Abschreibungsfälle werden separat als Betriebsausgabe/AfA ausgewiesen. Es werden ausschließlich unveränderte Monatsplanbeträge übernommen, deren Abschreibungsmonat den gewählten Zeitraum berührt; angebrochene Monate werden vollständig und nicht anteilig berechnet.
-- EÜR-Datenaufbereitung und PDF verwenden dieselbe gefilterte AfA-Summe und dieselben Fall-/Monatsdetails aus Quelle, Konto und Monatsplan. Das PDF enthält keine eigene AfA-Berechnung.
-- Abschreibungsanteile werden weder zusätzlich als Sofortaufwand noch als voller Originalbeleg berücksichtigt. Die Restcent-Regel des bestehenden Monatsplans bleibt unverändert.
-- Die rechtliche/steuerliche EÜR-Finalisierung bleibt für spätere Freigabe offen (siehe OPEN-010 und OPEN-013 bis OPEN-016).
-
-## 12) Nachtrag: FR-007 (beauftragt)
-
-- FR-007: Die EÜR-Datenaufbereitung bietet einen geschützten PDF-Download für einen gültigen benutzerdefinierten Zeitraum.
-- Der Export verwendet die vorhandene Dompdf-/PDF-Pipeline und keine neue Fremdabhängigkeit.
-- WooCommerce-Versandkosten werden in Rechnungsvorschau und exportierter Rechnung als separate Position angezeigt, sofern der Versandbetrag größer als null ist. Die Gesamtsumme bleibt die WooCommerce-Bestellsumme. Der JavaScript-Renderer der Live-Vorschau erhält dieselben Versand-Platzhalter wie der PDF-Renderer. Die Template-Platzhalter-Tabelle dokumentiert `{{shipping_label}}` und `{{shipping_total}}` samt bedingter Section. Der Download verwendet die aktuelle Rechnungsvorlage und übernimmt keinen veralteten gespeicherten PDF-Stand.
-- Für PDF-Rechnungen steht der Fußtext als feste Seitenfußzeile am unteren Rand jeder Seite (auch bei mehrseitigen Rechnungen). Die Vorschau im Einstellungsbereich rendert als echtes PDF über dieselbe Dompdf-Pipeline wie der Export, sodass Seitenumbrüche und Fußzeilenpositionierung übereinstimmen.
-- Der konfigurierbare Kopftext wird im Rechnungs-Header ausgegeben (nicht mehr im Inhaltsbereich), sodass Kopf-/Fußbereich konsistent getrennt sind.
-- In der PDF-Template-Vorschau wird bei fehlendem Rechnungslogo ein beispielhaftes Platzhalterbild angezeigt, damit die Logo-Fläche sichtbar bleibt.
-- Einnahmen werden nur anhand eines verifizierten WooCommerce-Zahlungsdatums (`date_paid`) erfasst. Unbezahlte, fehlgeschlagene oder nicht eindeutig bezahlte Daten werden nicht als Einnahme gezählt und als Datenlücke gekennzeichnet.
-- Teil-/Vollrückerstattungen werden separat nach ihrem Erstattungsdatum abgezogen. Zahlung und Erstattung werden nicht doppelt gezählt.
-- Netto-, Umsatzsteuer-, Vorsteuer- und Bruttobeträge werden getrennt dargestellt, sofern die zugrunde liegenden Daten eine verlässliche Trennung erlauben.
-- Der PDF-Datei ist zu entnehmen, dass es sich um eine interne Auswertung/vorbereitende Darstellung handelt und keine amtliche Anlage EÜR oder steuerrechtlich geprüfte Zuordnung vorliegt.
-- Der PDF-Export weist die Summe der im Zeitraum berücksichtigten Monatsplanbeträge separat als Betriebsausgabe/AfA aus und zeigt Quellbeleg, Konto und die berücksichtigten Monatsbeträge je Abschreibungsfall. Grundlage sind ausschließlich die bereits aufbereiteten EÜR-Daten.
-- Amtliche EÜR-Zeilenzuordnungen, eine eigene AfA-Berechnung im PDF, Sonderabschreibungen und Steuerberatung bleiben außerhalb dieses Umsetzungsschritts.
-
-## 13) Nachtrag: Admin-Navigation Einstellungen (beauftragt)
-
-- Es gibt einen zentralen Bereich „Einstellungen“ mit Unter-Tabs:
-  - „Firma“
-  - „PDF-Rechnung“
-  - „Kontenverwaltung“
-  - „Abschreibungen“
-- „Firma“ enthält die bearbeitbaren Felder für `Firmenname` und `Firmenanschrift` aus den PDF-Rechnungseinstellungen.
-- Die Firmeneinstellungen unterstützen zusätzlich Bankdaten (`Kontoinhaber`, `Bankname`, `IBAN`, `BIC`, `Kontonummer`, `Bankleitzahl/Sort Code`). Ein Button importiert das erste gültige Konto aus WooCommerce `woocommerce_bacs_accounts` in die Formularfelder; der Import speichert nicht unmittelbar. Bei fehlenden Daten wird eine verständliche Rückmeldung angezeigt. Bestehende Firmendaten bleiben beim Hinzufügen der Felder erhalten.
-- Für PDF-Templates stehen die gespeicherten Bankdaten als Platzhalter `{{bank_account_name}}`, `{{bank_name}}`, `{{iban}}`, `{{bic}}`, `{{account_number}}` und `{{sort_code}}` zur Verfügung. Die Platzhalterbeschreibung im Template-Editor ist ein- und ausklappbar.
-- Im Bereich „PDF-Rechnung“ bleiben die bisherigen Unter-Tabs „Einstellungen“, „Templates“ und „Rechnungsnummernkreis“ erhalten; Firmenname und Anschrift sind dort nicht mehr bearbeitbar.
-- Im Bereich „Kontenverwaltung“ bleiben die bisherigen Unter-Tabs „Übersicht“ und „Einstellungen“ erhalten.
-- Bestehende gespeicherte Werte bleiben unverändert und werden weiterhin in PDF-Rechnungen sowie EÜR-PDF-Auswertungen verwendet.
-
-## 14) Nachtrag: Abschreibungseinstellungen (beauftragt)
-
-- Unter „Einstellungen“ gibt es einen zusätzlichen Tab „Abschreibungen“.
-- Dort wird die GWG-Grenze als Netto-Betrag konfigurierbar gepflegt.
-- Standardwert ist `800,00 € netto`.
-- Abschreibungslogik, GWG-Klassifikation und Abschreibungsflächen werden durch diese Einstellung noch nicht implementiert.
-- Die GWG-Einstellung bleibt auch für die geplante Erweiterung ein konfigurierbarer Grenzwert; die Einstellung allein erzeugt keine automatische GWG-/Abschreibungszuordnung ohne gesonderten Umsetzungsauftrag.
-- Die separat beauftragte Abschreibungsfunktion liest die GWG-Grenze nicht als automatische Klassifikationsregel; jeder Abschreibungsfall wird bewusst und mit individuellen Daten angelegt.
-
-## 15) Nachtrag: Referenzabgleich zu ähnlicher EÜR-Software (Analysebasis)
-
-- Auf Basis eines Funktionsabgleichs wurden potenzielle Erweiterungen als **Vorschlag (später)** über FR-028, FR-029, FR-032, FR-033 sowie DATA-008 und OPEN-025 ergänzt. FR-030 ist separat bestätigt und beauftragt; FR-031 und OPEN-024 sind aktuell nicht vorgesehen.
-- Die übrigen Ergänzungen sind bewusst **nicht** als beauftragt markiert und erweitern den Umsetzungsumfang nicht automatisch.
-- Prüfung auf Entfernungen: Aktuell werden **keine bestehenden bestätigten Anforderungen entfernt**, da sie laufende oder bereits beauftragte Funktionsstände dokumentieren und für Nachvollziehbarkeit/Migration relevant bleiben.
-
-## 16) Nachtrag: FR-030 Journal (beauftragt)
-
-- Der Journal-Bereich ist read-only und verändert keine Quellbuchungen, Belege, Nummernkreise oder bestehenden EÜR-Auswertungen.
-- Journalzeilen verwenden folgende Granularität:
-  - Verkäufe als einzelne WooCommerce-Bestellung
-  - Rückerstattungen als negative Korrekturzeile
-  - nicht aufgeteilte Eingangsbelege als einzelne Zeile
-  - aufgeteilte Eingangsbelege je Sofortaufwand-Anteil ohne zusätzlichen Gesamtbetrag
-  - Abschreibungsfälle ausschließlich als monatliche AfA-Zeilen; der zugehörige Abschreibungsanteil wird nicht zusätzlich wertmäßig geführt
-- Datumslogik:
-  - Verkauf: Rechnungs-Ausstellungsdatum, Fallback auf Bestelldatum
-  - Rückerstattung: Erstattungs-/Erstellungsdatum der Rückerstattung
-  - Eingangsbeleg: Belegdatum
-  - Abschreibung: Datum des jeweiligen Monatsplans
-- Die Summen über Netto, Steuer und Brutto umfassen exakt alle gefilterten sichtbaren Journalzeilen und werden unabhängig von der Pagination aus dem vollständigen Filterergebnis gebildet.
-- Stornierte und andersweitig gekennzeichnete Datensätze bleiben sichtbar und können über den Status gefiltert werden.
-- Monatliche Abschreibungszeilen werden im Journal angezeigt. Die EÜR-Auswertung übernimmt dieselben vorhandenen Monatsplanbeträge nach ihrer eigenen bestätigten Zeitraumregel, jedoch ohne Kopplung an Journal-Pagination oder -Filter.
+- **Funktional:** FR-001–010, FR-014–030, FR-034–037 (FR-011–013 und FR-028/029/031–033 unter späteren Vorschlägen; FR-031 nicht vorgesehen). IDs FR-017–027 sind oben zusammengeführt, nicht umnummeriert.
+- **Nicht-funktional:** NFR-001–005. NFR-001: phasenweise Entwicklung, nur freigegebene Umfänge. NFR-002: eindeutige, versionierbare, agentenauswertbare Dokumentation. NFR-003: keine unbelegten Rechts-/Steuerkonformitätsaussagen. NFR-004: Datenübernahmen nachvollziehbar und durch Benutzer prüf-/bestätigbar. NFR-005: Belege möglichst nicht öffentlich und möglichst nicht in normaler Mediathek.
+- **Daten:** DATA-001–008 (DATA-008 Vorschlag); Details Abschnitt 5.
+- **Offen/Prüfung:** OPEN-001–025, mit ausgelassenen Nummern entsprechend Ausgangsdokumentation; Status/Details Abschnitt 8.
