@@ -296,7 +296,7 @@ trait WP_Small_Business_Admin_Sales_Overview_Trait {
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__('Ausgangsrechnungen', 'wp-small-business'); ?></h1>
-			<p><?php echo esc_html__('Übersicht über WooCommerce-Bestellungen als Basis für die spätere Buchhaltungsfunktion.', 'wp-small-business'); ?></p>
+			<p><?php echo esc_html__('Übersicht über WooCommerce-Bestellungen als Basis für die Buchhaltungsfunktion.', 'wp-small-business'); ?></p>
 
 			<?php
 			$notice_key = isset($_GET['wp_small_notice']) ? sanitize_key(wp_unslash($_GET['wp_small_notice'])) : '';

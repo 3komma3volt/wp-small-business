@@ -5,7 +5,7 @@
  * Version:           0.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
- * Author:            WP Small Business
+ * Author:            3komma3vold
  * Text Domain:       wp-small-business
  */
 

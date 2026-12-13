@@ -668,15 +668,15 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 					<div id="expense-full-depreciation-fields" class="wp-sb-field-stack"<?php echo empty($form['depreciation_enabled']) ? ' hidden' : ''; ?>>
 						<label>
 							<?php echo esc_html__('Abschreibungsfähiger Betrag (€)', 'wp-small-business'); ?>
-							<input type="text" inputmode="decimal" name="depreciable_amount" value="<?php echo esc_attr((string) $form['depreciable_amount']); ?>" placeholder="z. B. 800,00">
+							<input type="text" inputmode="decimal" name="depreciable_amount" value="<?php echo esc_attr((string) $form['depreciable_amount']); ?>" placeholder="z. B. 800,00"<?php disabled(empty($form['depreciation_enabled'])); ?>>
 						</label>
 						<label>
 							<?php echo esc_html__('Nutzungsdauer (Monate)', 'wp-small-business'); ?>
-							<input class="small-text" type="number" min="1" max="1200" name="useful_life_months" value="<?php echo esc_attr((string) $form['useful_life_months']); ?>">
+							<input class="small-text" type="number" min="1" max="1200" name="useful_life_months" value="<?php echo esc_attr((string) $form['useful_life_months']); ?>"<?php disabled(empty($form['depreciation_enabled'])); ?>>
 						</label>
 						<label>
 							<?php echo esc_html__('Abschreibungsbeginn', 'wp-small-business'); ?>
-							<input type="date" name="depreciation_start_date" value="<?php echo esc_attr((string) $form['depreciation_start_date']); ?>">
+							<input type="date" name="depreciation_start_date" value="<?php echo esc_attr((string) $form['depreciation_start_date']); ?>"<?php disabled(empty($form['depreciation_enabled'])); ?>>
 						</label>
 					</div>
 					<p class="description"><?php echo esc_html__('Nur aktivieren, wenn der vollständige Beleg abgeschrieben wird. Die Felder bleiben bei normalen Ausgaben ausgeblendet.', 'wp-small-business'); ?></p>
@@ -865,6 +865,13 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 							var addButton = document.getElementById('expense-add-allocation');
 							var fullDepreciation = document.getElementById('expense-depreciation-enabled');
 							var fullDepreciationFields = document.getElementById('expense-full-depreciation-fields');
+							function updateFullDepreciationFields() {
+								var enabled = fullDepreciation.checked;
+								fullDepreciationFields.hidden = !enabled;
+								fullDepreciationFields.querySelectorAll('input').forEach(function (field) {
+									field.disabled = !enabled;
+								});
+							}
 							function updateRows() {
 								var rows = table.querySelectorAll('.expense-allocation-row');
 								rows.forEach(function (row, index) {
@@ -889,9 +896,9 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 								checkbox.addEventListener('change', function () {
 									if (checkbox.checked) {
 										fullDepreciation.checked = false;
-										fullDepreciationFields.hidden = true;
 									}
 									editor.hidden = !checkbox.checked;
+									updateFullDepreciationFields();
 									updateRows();
 								});
 								fullDepreciation.addEventListener('change', function () {
@@ -900,10 +907,7 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 										editor.hidden = true;
 										updateRows();
 									}
-									fullDepreciationFields.hidden = !fullDepreciation.checked;
-									fullDepreciationFields.querySelectorAll('input').forEach(function (field) {
-										field.disabled = !fullDepreciation.checked;
-									});
+									updateFullDepreciationFields();
 								});
 								table.addEventListener('change', function (event) {
 									if (event.target.classList.contains('expense-allocation-type')) {
@@ -943,6 +947,7 @@ trait WP_Small_Business_Admin_Expenses_Page_Trait {
 									table.querySelector('tbody').appendChild(clone);
 									updateRows();
 								});
+								updateFullDepreciationFields();
 								updateRows();
 							}
 						}());
